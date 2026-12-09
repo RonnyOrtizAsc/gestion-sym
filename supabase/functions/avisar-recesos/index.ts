@@ -9,9 +9,34 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { "Content-Type": "application/json" } });
 const primer = (n: string) => (n || "?").split(" ")[0];
 
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
+
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const { data: cfg, error } = await sb.rpc("push_config");
   if (error || !cfg) return json({ error: "sin configuración" }, 500);
+
+  // "Probar aviso" desde la app: manda un aviso solo a los celulares de quien lo pide
+  if (new URL(req.url).searchParams.has("probar")) {
+    const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await sb.auth.getUser(jwt);
+    if (!u?.user) return new Response(JSON.stringify({ error: "inicia sesión" }), { status: 401, headers: { ...CORS, "Content-Type": "application/json" } });
+    webpush.setVapidDetails("mailto:avisos@gestion-sym.app", cfg.vapid_public, cfg.vapid_private);
+    const { data: subs } = await sb.from("push_suscripciones").select("id, endpoint, p256dh, auth").eq("usuario_id", u.user.id);
+    const res: string[] = [];
+    for (const s of subs ?? []) {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          JSON.stringify({ title: "Prueba de aviso ✅", body: "Si ves esto, los avisos de receso te van a llegar.", tag: "prueba", url: "./#recesos" }), { TTL: 120, urgency: "high" });
+        res.push("ok");
+      } catch (e: any) {
+        res.push(String(e?.statusCode || "error"));
+        if (e?.statusCode === 404 || e?.statusCode === 410) await sb.from("push_suscripciones").delete().eq("id", s.id);
+      }
+    }
+    return new Response(JSON.stringify({ celulares: res.length, resultado: res }), { headers: { ...CORS, "Content-Type": "application/json" } });
+  }
+
   if (req.headers.get("x-cron-token") !== cfg.cron_token) return json({ error: "no autorizado" }, 401);
   const prueba = new URL(req.url).searchParams.has("prueba");
 

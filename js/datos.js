@@ -509,6 +509,26 @@ export async function activarAvisos({ preguntar = true, saludo = false } = {}) {
   if (saludo) reg.showNotification("Avisos de receso activados", { body: "Te avisaremos cuando a alguien se le acabe el receso.", icon: "icons/icon-192.png", tag: "receso" });
   return true;
 }
+// Una vez por celular: borra el registro viejo de avisos y saca uno nuevo
+// (a veces Google sigue aceptando un registro viejo pero ya no lo entrega al teléfono)
+const RENOVACION = "avisos-renovado-2";
+export async function renovarAvisos() {
+  if (estadoAvisos() !== "si") return false;
+  let hecho = false; try { hecho = localStorage.getItem(RENOVACION) === "1"; } catch (_) {}
+  if (!hecho) {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) { await sb.from("push_suscripciones").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+  }
+  const ok2 = await activarAvisos({ preguntar: false });
+  if (ok2) try { localStorage.setItem(RENOVACION, "1"); } catch (_) {}
+  return ok2;
+}
+// Manda un aviso de prueba solo a los celulares de esta cuenta (pasa por el servidor, como los avisos de verdad)
+export async function probarAviso() {
+  const { data, error } = await sb.functions.invoke("avisar-recesos?probar", { body: {} });
+  if (error) throw new Error("No se pudo mandar la prueba. Revisa el internet.");
+  return data;
+}
 export async function desactivarAvisos() {
   if (estadoAvisos() === "no") return;
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (!sub) return;

@@ -2,7 +2,7 @@
 // Cada turno suma todos los pedazos de receso; si alguien se pasa, se marca en rojo y cuenta como tiempo perdido.
 import { S, recesoAbierto, cambiarReceso, terminarReceso, trabajador, borrarRecesosHoy,
   limiteReceso, turnoDe, turnoActual, recesoTurno, excesoHoy, esAlmuerzo, almuerzoHoy, excesoAlmuerzo, LIMITE_ALMUERZO, enReceso,
-  estadoAvisos, activarAvisos, regresarEn, ponerHoras } from "../datos.js";
+  estadoAvisos, activarAvisos, regresarEn, ponerHoras, renovarAvisos, probarAviso } from "../datos.js";
 import { cara } from "./fotos.js";
 import { esc, minutos, dur, hhmm, ms } from "../util.js";
 
@@ -119,7 +119,28 @@ export function render(V, { hacer, redibujar }) {
   ${admin ? (ui.borrar
     ? `<div class="confirm" style="margin-top:10px"><span class="note" style="margin:0">¿Borrar todos los recesos de hoy? No se puede deshacer.</span><button class="btn small danger" id="borrarSi">Sí, borrar</button><button class="btn small" id="borrarNo">No</button></div>`
     : `<div class="acts" style="margin-top:10px"><button class="btn small danger" id="borrar">Borrar registros de hoy</button></div>`) : ""}
-  <p class="note">El detalle de cada día se borra solo en la madrugada; quedan guardados los minutos de mañana, tarde, almuerzo y exceso de cada persona.</p></div>`;
+  <p class="note">El detalle de cada día se borra solo en la madrugada; quedan guardados los minutos de mañana, tarde, almuerzo y exceso de cada persona.</p>
+  <div class="li avisos-fila"><div class="grow"><b>🔔 Avisos en este celular</b><small id="avTxt">Revisando…</small></div><span id="avBtn"></span></div></div>`;
+
+  // Avisos al celular: ver si están activos y probarlos (para quien no tiene la pestaña Más)
+  const avTxt = V.querySelector("#avTxt"), avBtn = V.querySelector("#avBtn");
+  const pintarAvisos = () => {
+    const e = estadoAvisos();
+    if (e === "no") { avTxt.textContent = /iphone|ipad/i.test(navigator.userAgent) ? "En iPhone abre la app desde el ícono de la pantalla de inicio." : "Este celular no permite avisos."; avBtn.innerHTML = ""; return; }
+    if (e === "bloqueado") { avTxt.textContent = "Bloqueados. Actívalos en Ajustes → Aplicaciones → Chrome → Notificaciones."; avBtn.innerHTML = ""; return; }
+    if (e === "preguntar") { avTxt.textContent = "Apagados."; avBtn.innerHTML = `<button class="btn small primary">Activar</button>`;
+      avBtn.firstChild.onclick = () => activarAvisos({ saludo: true }).then(pintarAvisos).catch((err) => (avTxt.textContent = err.message)); return; }
+    avTxt.textContent = "Activos. Toca Probar: te debe llegar un aviso en unos segundos.";
+    avBtn.innerHTML = `<button class="btn small">Probar</button>`;
+    avBtn.firstChild.onclick = async () => {
+      avBtn.firstChild.disabled = true; avTxt.textContent = "Mandando prueba…";
+      try { await renovarAvisos(); const r = await probarAviso();
+        avTxt.textContent = r?.celulares ? "Prueba enviada. Si en 1 minuto no te llega, avísale a Ronny." : "Este celular no estaba anotado; ya se anotó. Toca Probar otra vez.";
+      } catch (err) { avTxt.textContent = err.message; }
+      if (avBtn.firstChild) avBtn.firstChild.disabled = false;
+    };
+  };
+  pintarAvisos();
 
   V.querySelectorAll(".receso-card").forEach((b) => (b.onclick = (ev) => {
     const w = trabajador(b.dataset.w), r = recesoAbierto(w.id);

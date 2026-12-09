@@ -599,3 +599,4 @@ nav.tabs a{font-size:11px;min-width:0;white-space:nowrap}
 .guardando{animation:guardando 1s ease-in-out infinite}
 @keyframes guardando{50%{opacity:.55}}
 nav.tabs a[hidden]{display:none}
+.avisos-fila{margin-top:14px;border:1px solid var(--line);border-radius:14px}

@@ -1,5 +1,5 @@
 // Gestión SYM: arranque, ingreso, navegación y tiempo real.
-import { sb, S, cargarPerfil, cargarTodo, enReceso, nuevoGrupo , estadoAvisos, activarAvisos, desactivarAvisos } from "./datos.js";
+import { sb, S, cargarPerfil, cargarTodo, enReceso, nuevoGrupo , estadoAvisos, activarAvisos, desactivarAvisos, renovarAvisos } from "./datos.js";
 import { esc, dur, pad, toast } from "./util.js";
 import * as obra from "./vistas/obra.js";
 import * as recesos from "./vistas/recesos.js";
@@ -161,7 +161,7 @@ async function entrar(usuario) {
     mostrarApp(true);
     escucharCambios();
     redibujar();
-    if (estadoAvisos() === "si") activarAvisos({ preguntar: false }).catch(() => {});   // deja este celular anotado para los avisos de receso
+    if (estadoAvisos() === "si") renovarAvisos().catch(() => {});   // deja este celular anotado para los avisos de receso (y renueva el registro una vez)
   } catch (e) {
     V.innerHTML = `<div class="auth"><h2>No se pudo cargar</h2><p class="lead">${esc(e.message)}</p><button class="btn primary" id="re">Reintentar</button></div>`;
     V.querySelector("#re").onclick = () => entrar(usuario);
