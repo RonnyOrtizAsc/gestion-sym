@@ -23,7 +23,8 @@ export const avatares = (lista, { attr, seleccionado }) => `<div class="avatares
 
 export function tomarFoto(hid, hacer, tabla = "herramientas") {
   const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/*"; input.setAttribute("capture", "environment");
+  // Sin "capture": en el celular deja escoger entre tomar foto o elegir una de la galería
+  input.type = "file"; input.accept = "image/*";
   input.onchange = () => { const f = input.files?.[0]; if (f) hacer(async () => { await subirFoto(tabla, hid, f); return "Foto guardada"; }); };
   input.click();
 }
