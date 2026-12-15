@@ -569,6 +569,7 @@ function ponerLamina(piezas, lista) {
     if (enSupervisor(...centro(i))) return;
     const est = estadoPieza(i, piezas);
     if (est === "quitado") return;
+    if (est === "existe" && enTaller(...centro(i)) && (centro(i)[0] < 945 || centro(i)[0] > 1320)) return;   // las paredes oeste y este del taller ya las dibuja filaNorteTaller
     for (const pl of polilineas(d)) for (let k = 1; k < pl.length; k++) {
       const [x0, y0] = pl[k - 1], [x1, y1] = pl[k], L = Math.hypot(x1 - x0, y1 - y0);
       if (L < 1.5) continue;
@@ -1197,6 +1198,11 @@ function estructuraTaller(base) {
     const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, alto = y - b;
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, alto, 0.45), perla); col.position.set(v.x, b + alto / 2, v.z); col.castShadow = true; E.edificios.add(col);   // las columnas se ven también al editar
   }
+  const baseAm = new THREE.MeshStandardMaterial({ color: 0xe8a81c, roughness: 0.6 }); baseAm.userData = { clave: "base-columnas-taller", nombre: "Base amarilla de las columnas del taller" };
+  for (const [cx, cy] of COLUMNAS_TALLER) {   // los primeros 1.5 m, amarillos (fotos 15-dic); las del este son de concreto y no llevan
+    if (cx === 1331) continue;
+    const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5 * M, 0.5), baseAm); m.position.set(v.x, b + 0.75 * M, v.z); E.edificios.add(m);
+  }
   // Techos según G-01: franja oeste (941–1085) cae al 2% hacia el oeste; franja este (1192–1331) al 3% hacia el este;
   // el centro (1085–1192) va levantado: paredes cortas abiertas (entra luz y aire) y encima dos aguas al 21% con cumbrera en x 1138.
   const za = aEscena(0, TALLER.y0 + 5).z, zb = aEscena(0, TALLER.y1 - 5).z;
@@ -1344,7 +1350,7 @@ function rampaEste() {
 }
 
 // Paredes del taller y la fila del norte (Model.pdf para las medidas, fotos para materiales):
-//  oeste: azulejo amarillo y blanco abajo, lámina arriba; este: azulejo naranja y blanco abajo, lámina arriba; norte: lámina.
+//  lámina en los cuatro lados, con franja gris oscuro abajo (fotos 15-dic; antes era azulejo).
 //  Fila norte (y 5–62): estantería de repuestos (x 1028–1143) abierta; bodega y lockers (1144–1251) y baños (1252–1336)
 //  con pared blanca y naranja abajo, ventanas y puertas como el Model.pdf.
 const FILA_NORTE = { x0: 1025, x1: 1338, y0: 3, y1: 66 };
@@ -1359,14 +1365,29 @@ function filaNorteTaller(base, H) {
   azul.userData = { clave: "estanteria-repuestos", nombre: "Estantería de repuestos" };
   lam.userData = { clave: "lamina-taller", nombre: "Lámina de las paredes del taller" };
   // paredes perimetrales
-  // oeste: del supervisor (y 177) para abajo. Entre la esquina (y 66) y el supervisor estaba el portón (G-06, ya quitado):
-  // queda abierto hasta que se instale la cortina metálica tipo Sarti (AR-09). Arriba del hueco sigue la lámina.
-  caja(939, 177, 943, 700, 0, 1.5, cuadros("#f2f0e8", "#e8c33a", [1, 100])); caja(939, 177, 943, 700, 1.5, H - 0.1, lam);
-  caja(939, 66, 943, 177, 4.2, H - 0.1, lam);
-  caja(1329, 66, 1333, 712, 0, 2.0, cuadros("#f4f2ec", "#e8792a", [1, 120])); caja(1329, 66, 1333, 712, 2.0, H - 0.1, lam);
+  // Fotos 15-dic: ya sin azulejo, todo pintado en dos grises (oscuro abajo, claro arriba).
+  const grisOsc = new THREE.MeshStandardMaterial({ color: 0x4a5052, roughness: 0.85 }), grisCla = new THREE.MeshStandardMaterial({ color: 0xb4b9b9, roughness: 0.85 });
+  grisOsc.userData = { clave: "zocalo-taller", nombre: "Franja gris oscuro del taller" }; grisCla.userData = { clave: "pared-clara-taller", nombre: "Pared gris claro del taller" };
+  // oeste: lámina desde el supervisor (y 260, AR-XX) hasta el fondo; de la esquina norte al supervisor queda abierto (va la cortina del AR-09)
+  caja(934, 260, 943, 712, 0, 1.6, grisOsc); caja(934, 260, 943, 712, 1.6, H - 0.1, lam);
+  caja(1329, 66, 1333, 712, 0, 2.0, grisOsc); caja(1329, 66, 1333, 712, 2.0, H - 0.1, lam);
+  // sur: lámina con la franja pintada; junto a la pared este, el vano a la rampa con su portón corredizo (por dentro, a medio abrir en la foto)
+  caja(943, 706, 1264, 708, 0, 1.6, grisOsc); caja(943, 706, 1264, 708, 1.6, H - 0.1, lam); caja(1264, 706, 1329, 708, 3.15, H - 0.1, lam);
+  const marcoP = new THREE.MeshStandardMaterial({ color: 0x8d9393, metalness: 0.3, roughness: 0.6 }), P = [1222, 1293];
+  marcoP.userData = { clave: "porton-taller", nombre: "Marco del portón corredizo del taller" };
+  caja(P[0], 703.6, P[1], 704.2, 0.06, 1.6, grisOsc); caja(P[0], 703.6, P[1], 704.2, 1.6, 3.1, grisCla);
+  for (let k = 0; k <= 8; k++) { const x = P[0] + ((P[1] - P[0]) * k) / 8; caja(x - 0.5, 702.6, x + 0.5, 703.6, 0.06, 3.1, marcoP); }
+  for (const h of [0.06, 1.6, 2.3, 3.02]) caja(P[0], 702.6, P[1], 703.6, h, h + 0.08, marcoP);
+  caja(1224, 701.9, 1225, 702.6, 0.1, 2.0, marcoP); caja(1240, 701.9, 1241, 702.6, 0.1, 2.0, marcoP); caja(1224, 701.9, 1241, 702.6, 1.94, 2.02, marcoP);   // puerta peatonal del portón
+  // norte: lámina arriba de la fila (bodega, lockers y baños); y los dos tímpanos de la parte levantada
+  caja(1028, 60.2, 1329, 61.8, 3.0, H - 0.1, lam);
+  const lamT = lam.clone(); lamT.side = THREE.DoubleSide; lamT.userData = { ...lam.userData };
+  for (const yT of [61, 707]) { const z = aEscena(0, yT).z, q = (x, h) => [aEscena(x, 0).x, base + h * M, z], geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([q(1085, H - 0.1), q(1192, H - 0.1), q(1192, H + 1.4), q(1138, H + 2.02), q(1085, H + 1.4)].flat(), 3));
+    geo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4]); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, lamT)); }
   caja(925, 3, 1336, 6, 0, H, lam);
   // pared sur de la fila (de x 1144 a 1336) con huecos: [desde, hasta] en x, tipo
-  const ALTO = 3.0, yS = 61, pared = (x0, x1) => { if (x1 - x0 < 0.5) return; caja(x0, yS - 1, x1, yS + 1, 0, 1.2, naranja); caja(x0, yS - 1, x1, yS + 1, 1.2, ALTO, blanco); };
+  const ALTO = 3.0, yS = 61, pared = (x0, x1) => { if (x1 - x0 < 0.5) return; caja(x0, yS - 1, x1, yS + 1, 0, 1.7, grisOsc); caja(x0, yS - 1, x1, yS + 1, 1.7, ALTO, grisCla); };
   const huecos = [[1186, 1204, "puerta"], [1300, 1316, "puerta"]], ventanas = [[1150, 1166, 1.3, 1.0], [1262, 1276, 2.0, 0.5]];
   if (editable("Fila norte")) pared(1144, 1336);   // puertas y ventanas: de la cara guardada (se editan en la app)
   else { let x = 1144; for (const [a, b] of huecos) { pared(x, a); caja(a, yS - 1, b, yS + 1, 2.4, ALTO, blanco); x = b; } pared(x, 1336);
@@ -1715,7 +1736,7 @@ function bodega(a, base) {
   alero.rotation.x = -0.1;
   for (const x of [xp0 - 0.3 * M, xp1 + 0.3 * M]) box(x - 0.02, x + 0.02, base + hp + 0.2 * M, base + hp + 0.55 * M, zN - 0.5 * M, zN, metal);   // ménsulas
   // piso de arriba: block de cara partida pintado GRIS (fotos 21-nov, ya intervenido) sobre la parte de la rampa
-  const w = W, xc = xE - w / 2, block = cuadros("#9a9fa3", "#8e9397", [Math.round(h / 0.4), Math.round(piso2 / 0.4)]);
+  const w = W, xc = xE - w / 2, block = cuadros("#cfd1d0", "#c4c7c6", [Math.round(h / 0.4), Math.round(piso2 / 0.4)]);
   box(xE - w, xE, yb, yb + piso2, zN, zS, block);
   box(xE - w - 0.02, xE + 0.02, yb + piso2, yb + piso2 + 0.1, zN - 0.02, zS + 0.02, new THREE.MeshStandardMaterial({ color: 0x8a8f93, roughness: 0.95 }));
   const celosia = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, metalness: 0.4, roughness: 0.45 });
