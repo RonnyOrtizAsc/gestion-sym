@@ -40,8 +40,8 @@ function etiqueta(nombre, X, Y, W, H, apagada) {
 }
 
 // ---------- Paredes dibujadas a mano (elementos con trazo) ----------
-export const MATERIALES = { block: "Block", lamina: "Lámina", ventanal: "Ventanal" };
-const COLOR_MAT = { block: "#1f2327", lamina: "#4d565e", ventanal: "#3d8fd1", caseta: "#7a5c3c" };   // caseta: cara de una caseta existente (sus puertas y ventanas se editan)
+export const MATERIALES = { block: "Block", tablaroca: "Tablaroca", densglass: "Densglass", lamina: "Lámina", ventanal: "Ventanal" };
+const COLOR_MAT = { block: "#1f2327", tablaroca: "#5b6168", densglass: "#3f464d", lamina: "#4d565e", ventanal: "#3d8fd1", caseta: "#7a5c3c" };   // caseta: cara de una caseta existente (sus puertas y ventanas se editan)
 export const puntas = (trazo) => { const v = (trazo.match(/-?\d+\.?\d*/g) || []).map(Number); return [[v[0], v[1]], [v[2], v[3]]]; };
 const r1 = (v) => +v.toFixed(1), pct = (v, t) => +((v / t) * 100).toFixed(2);
 // Trazo y caja (en % del plano, con margen para poder tocarla) de una pared de a → b
@@ -126,7 +126,8 @@ function elemento(e) {
       ${falta ? "" : `<path d="${d}" fill="none" stroke="#2b1d12" stroke-width="1.2" stroke-opacity=".6" transform="translate(${(centro(pts)[0] * 0.08).toFixed(1)} ${(centro(pts)[1] * 0.08).toFixed(1)}) scale(.92)"/>`}</g>`;
   }
   if (e.estado === "quitar") return `<g class="elem"><path d="${d}" stroke="#d0342c" stroke-width="2.5" stroke-dasharray="6 4" fill="#d0342c" fill-opacity=".12"/></g>`;   // no va
-  const trazo = falta ? `stroke="${col}" stroke-width="2.5" stroke-dasharray="8 6" fill="${col}" fill-opacity=".08"`
+  const chica = L(pts[0], pts[1]) < 8 && L(pts[0], pts[3]) < 8;   // poste: con rayas no se distingue
+  const trazo = falta ? `stroke="${chica ? "#8ea3b8" : col}" stroke-width="${chica ? 1.4 : 2.5}" ${chica ? "" : 'stroke-dasharray="8 6"'} fill="${col}" fill-opacity=".08"`
     : proceso ? `stroke="${col}" stroke-width="3" fill="url(#rayado)"` : `stroke="${col}" stroke-width="3" fill="${col}" fill-opacity="${e.tipo === "monticulo" ? ".55" : ".28"}"`;
   let detalle = "";
   if (e.tipo === "grada") {   // una raya por escalón (suben del lado 0–3 al 1–2, igual que en 3D) y una flecha que sube

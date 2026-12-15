@@ -126,13 +126,16 @@ export const ORDEN_ZONA = 50;
 export const esZona = (a) => +a.orden === ORDEN_ZONA;
 // Alto de las paredes según el tipo de área (metros) — lo usa también la maqueta 3D
 export const ALTO_MURO = { sala: 6.45, taller: 6, oficinas: 3.72, servicio: 3.72, lavado: 4.51, receso: 4.74 };
+// Alto de muro en un área: las divisiones nuevas de las oficinas Chery llegan a 3.00 m (secciones D2 y D3 del AR-08); lo demás, por tipo
+export const altoMuroDe = (a) => (a && a.tipo === "oficinas" && /chery/i.test(a.nombre || "") ? 3 : ALTO_MURO[a?.tipo]);
+export const ALTO_VIDRIO = 2.1;   // puertas y ventanas nuevas de las oficinas (cuadros del AR-09 y AR-10)
 // Alto que tiene ahora una pared dibujada: el que se le puso, o el automático según el área donde está
 export function altoPared(e, areas = []) {
   if (+e.alto > 0) return +e.alto;
   if (e.material === "lamina") return 6;
   const [a, b] = puntas(e.trazo), x = ((a[0] + b[0]) / 2 / ANCHO) * 100, y = ((a[1] + b[1]) / 2 / ALTO) * 100;
   const ar = areas.filter((q) => !esZona(q) && x >= q.x && x <= +q.x + +q.w && y >= q.y && y <= +q.y + +q.h).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-  return ALTO_MURO[ar ? (ar.es_receso ? "receso" : ar.tipo) : ""] || 3;
+  return (ar?.es_receso ? ALTO_MURO.receso : altoMuroDe(ar)) || 3;
 }
 
 // ¿El punto está dentro de la figura o a menos de "tol" unidades de su orilla? (para tocar cosas chiquitas)

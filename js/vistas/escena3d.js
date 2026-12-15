@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { sol as posSol, luna as posLuna, direccion, ambiente, NORTE_PLANO } from "./cielo.js";
-import { esquinas, centro as centroFig, altoDe, ALTO_MURO, esZona, nEscalones } from "./figuras.js";
+import { esquinas, centro as centroFig, altoDe, ALTO_MURO, altoMuroDe, ALTO_VIDRIO, esZona, nEscalones } from "./figuras.js";
 import { medidasArea, ANCHO, ALTO, PIEZAS, CAJAS, estadoPieza, piezaEn, grupoDe, segmentos, puntas, gruesoPared, tramosPared, CHICAS, RAMPAS, rampaDe } from "./mapa-svg.js";
 
 const ESC = 0.1;                                   // unidades del plano → metros de la escena
@@ -451,9 +451,10 @@ bool dentroR(vec4 r) { return vWP.x > r.x && vWP.x < r.z && vWP.z > r.y && vWP.z
 // Alturas del AR-08: salas 6.45 (ventanería 3.00 + franja 1.25 + 2.20 a la fascia, fachada y sección A-A),
 // oficinas 3.72 (sección B-B), lavado 4.51 con techo al 8% (sección B-B). Taller: estructura propia (ver estructuraTaller).
 // ALTO_MURO (metros por tipo de área) viene de figuras.js; receso = ARRIBA × EXAGERA (la bodega llega al nivel de arriba)
-function tipoEn(areas, x, y) {
-  const a = areas.filter((a) => { const c = caja(a); return !esZona(a) && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1; }).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-  return a ? (a.es_receso ? "receso" : a.tipo) : null;
+const tipoEn = (areas, x, y) => { const a = areaDe(areas, x, y); return a ? (a.es_receso ? "receso" : a.tipo) : null; };
+const altoMuroEn = (areas, x, y) => { const a = areaDe(areas, x, y); return a?.es_receso ? ALTO_MURO.receso : altoMuroDe(a); };   // metros, o undefined si no hay área con alto
+function areaDe(areas, x, y) {
+  return areas.filter((a) => { const c = caja(a); return !esZona(a) && x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1; }).sort((p, q) => p.w * p.h - q.w * q.h)[0];
 }
 function polilineas(d) {
   const t = d.match(/[MLCZ]|-?\d+\.?\d*/g) || [], out = []; let cur = null, i = 0;
@@ -487,11 +488,11 @@ function ponerParedes(areas, piezas) {
     if (clase === "columna") {
       if (enTaller(cx, cy) || enGalera(cx, cy)) return;   // las del taller son de acero y van con su estructura (ver estructuraTaller)
       // cada columna con SU medida del plano (de 0.25 a 0.50 m); si el plano la dibujó como una raya, cuadrada con su lado largo
-      const alto = (ALTO_MURO[tipo] || 4.5) * M * (est === "en_proceso" ? 0.5 : 1);
+      const alto = (altoMuroEn(areas, cx, cy) || 4.5) * M * (est === "en_proceso" ? 0.5 : 1);
       let w = (c.x1 - c.x0) * 0.056, h = (c.y1 - c.y0) * 0.056; const mx = Math.max(w, h, 0.15); if (w < 0.08) w = mx; if (h < 0.08) h = mx;
       lista[est].push([cx, cy, Math.min(1.4, w) * M, Math.min(1.4, h) * M, 0, base, alto, i]); return;
     }
-    const alto = (especial ? 2.72 : ALTO_MURO[tipo] || 1.1) * M * (est === "en_proceso" ? 0.5 : 1);   // adentro de las casitas: hasta el cielo (2.72 m, G-06)
+    const alto = (especial ? 2.72 : altoMuroEn(areas, cx, cy) || 1.1) * M * (est === "en_proceso" ? 0.5 : 1);   // adentro de las casitas: hasta el cielo (2.72 m, G-06)
     for (const pl of polilineas(d)) for (let k = 1; k < pl.length; k++) {
       const [x0, y0] = pl[k - 1], [x1, y1] = pl[k], L = Math.hypot(x1 - x0, y1 - y0);
       if (L < 1.5) continue;
@@ -533,7 +534,10 @@ function ponerParedes(areas, piezas) {
     const a = Math.max(f.a, par.a), b = Math.min(f.b, par.b), o = (f.o + par.o) / 2, mx = f.hz ? (a + b) / 2 : o, my = f.hz ? o : (a + b) / 2;
     // si en ese lugar ya hay una pared del plano, no se pone vidrio encima
     if (Object.values(lista).some((L) => L.some((w) => Math.hypot(w[0] - mx, w[1] - my) < 3 && Math.abs(w[2] - (b - a) * ESC) < 4 * ESC))) continue;
-    vidrios[f.est].push([mx, my, (b - a) * ESC, 0.12, f.hz ? 0 : Math.PI / 2, E.altura(mx, my) * M, (ALTO_MURO.oficinas || 3.72) * M * (f.est === "en_proceso" ? 0.5 : 1), f.i]);
+    const muro = altoMuroEn(areas, mx, my) || ALTO_MURO.oficinas, nuevo = f.est !== "existe" && muro > ALTO_VIDRIO;
+    vidrios[f.est].push([mx, my, (b - a) * ESC, 0.12, f.hz ? 0 : Math.PI / 2, E.altura(mx, my) * M, (nuevo ? ALTO_VIDRIO : muro) * M * (f.est === "en_proceso" ? 0.5 : 1), f.i]);
+    // lo nuevo: vidrio hasta 2.10 m y encima la división (secciones D2 y D3 del AR-08)
+    if (f.est === "falta" && nuevo) lista.falta.push([mx, my, (b - a) * ESC, 0.22, f.hz ? 0 : Math.PI / 2, E.altura(mx, my) * M + ALTO_VIDRIO * M, (muro - ALTO_VIDRIO) * M, f.i]);
   }
   const geo = new THREE.BoxGeometry(1, 1, 1), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eje = new THREE.Vector3(0, 1, 0);
   for (const [est, items] of Object.entries(vidrios)) {
@@ -1787,7 +1791,7 @@ function paredDibujada(e, areas) {
   }
   const altoM = +e.alto ? alto0 / M + +e.alto
     : enBodega ? Math.max(3 * M, ARRIBA * EXAGERA * M - E.altura((cb.x0 + cb.x1) / 2, (cb.y0 + cb.y1) / 2) * M) / M + (E.altura((cb.x0 + cb.x1) / 2, (cb.y0 + cb.y1) / 2) * M - base) / M
-    : alto0 / M + (mat === "lamina" ? ALTO_LAMINA : ALTO_MURO[tipoEn(areas, mx, my)] || 3);
+    : alto0 / M + (mat === "lamina" ? ALTO_LAMINA : altoMuroEn(areas, mx, my) || 3);
   const grueso = gruesoPared(e) * M, falta = e.estado === "falta", proceso = e.estado === "en_proceso";
   // un pedazo de pared entre s0 y s1 (unidades del mapa desde la punta a), de "desde" a "desde + alto" (metros)
   const trozo = (s0, s1, desde, alto, material, gr = grueso) => {
@@ -1799,22 +1803,24 @@ function paredDibujada(e, areas) {
   const marca = (m, parte) => { if (m) m.userData.parte = parte; };
   const tope = proceso ? altoM * 0.5 : altoM, macizo = falta ? MAT.falta : proceso ? MAT.en_proceso : enBodega && !+e.alto ? MAT_AMARILLO : MAT.existe;   // la pared de abajo de la bodega está pintada de amarillo (foto)
   for (const [s0, s1] of solidos) {
-    if (falta || proceso || mat === "block") trozo(s0, s1, 0, tope, macizo);
+    if (falta || proceso || mat === "block" || mat === "tablaroca" || mat === "densglass") trozo(s0, s1, 0, tope, macizo);
     else if (mat === "lamina") {   // murito abajo y lámina arriba; "quita" dice cuál ya se quitó
       if (e.quita !== "murito") marca(trozo(s0, s1, 0, MURITO, MAT_MURITO, grueso * 1.4), "murito");
       if (e.quita !== "lamina") marca(e.quita === "murito" ? trozo(s0, s1, 0, altoM, MAT_LAMINA, grueso * 0.6) : trozo(s0, s1, MURITO, altoM - MURITO, MAT_LAMINA, grueso * 0.6), "lamina"); }
     else { const ant = Math.min(0.9, altoM / 2); trozo(s0, s1, 0, ant, MAT.existe); trozo(s0, s1, ant, altoM - ant, MAT_VIDRIO, grueso * 0.5); }
   }
-  // huecos: la puerta deja el paso libre hasta 2.1 m; la ventana lleva antepecho de 0.9 m, vidrio y dintel
-  const dintel = Math.min(2.1, tope - 0.1);
+  // huecos: la puerta deja el paso libre hasta 2.1 m; la ventana lleva antepecho de 0.9 m, vidrio y dintel (o su repisa "d" y su alto "h", si se guardaron)
+  const VIDRIO_NUEVO = new THREE.MeshStandardMaterial({ color: 0x8fc4e6, transparent: true, opacity: 0.22, depthWrite: false });
   for (const h of huecos) {
     if (h.e === "falta" || h.e === "quitar") {   // por abrir / se quita: marca transparente encima de la pared (que sigue entera o con su hueco)
       const m = new THREE.Mesh(new THREE.BoxGeometry((h.s1 - h.s0) * ESC, (h.h ?? 2.1) * M, grueso * 1.3), new THREE.MeshBasicMaterial({ color: h.e === "falta" ? 0x2f80c8 : 0xd0342c, transparent: true, opacity: h.e === "falta" ? 0.55 : 0.45, depthWrite: false }));
       m.position.set(((h.s0 + h.s1) / 2 - L / 2) * ESC, ((h.d ?? 0) + (h.h ?? 2.1) / 2) * M, 0); m.userData.hueco = h.k; g.add(m);
       if (h.e === "falta") continue;
     }
+    const vent = h.t === "ventana", abajo = vent ? (h.d != null && h.h != null ? +h.d : 0.9) : +(h.d ?? 0), dintel = Math.min(h.h != null && (h.d != null || !vent) ? abajo + +h.h : 2.1, tope - 0.1);
     trozo(h.s0, h.s1, dintel, tope - dintel, macizo);
-    if (h.t === "ventana") { trozo(h.s0, h.s1, 0, Math.min(0.9, dintel), macizo); if (!falta) trozo(h.s0, h.s1, 0.9, dintel - 0.9, MAT_VIDRIO, grueso * 0.3); }
+    if (abajo > 0) trozo(h.s0, h.s1, 0, Math.min(abajo, dintel), macizo);
+    if (vent && !proceso) { const m = trozo(h.s0, h.s1, abajo, dintel - abajo, falta ? VIDRIO_NUEVO : MAT_VIDRIO, grueso * 0.3); if (m && falta) m.castShadow = false; }
   }
   const p = aEscena(mx, my); g.position.set(p.x, base, p.z); g.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
   return g;
@@ -1995,7 +2001,7 @@ function resaltar(capa, grupo, llave, color = 0x9fd400, opacidad = 0.8) {
   const items = [];
   for (const i of grupo) {
     const clase = PIEZAS[i][0], c = CAJAS[i], pared = ((clase === "muro" || clase === "columna") && !CHICAS.has(i)) || clase === "lamina";
-    const alto = clase === "lamina" ? ALTO_LAMINA * M : pared ? (ALTO_MURO[tipoEn(E.areas || [], (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2)] || (clase === "columna" ? 4.5 : 1.1)) * M : 0.35;
+    const alto = clase === "lamina" ? ALTO_LAMINA * M : pared ? (altoMuroEn(E.areas || [], (c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2) || (clase === "columna" ? 4.5 : 1.1)) * M : 0.35;
     for (const [[x0, y0], [x1, y1]] of segmentos(i)) {
       const L = Math.hypot(x1 - x0, y1 - y0); if (L < 0.5) continue;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
