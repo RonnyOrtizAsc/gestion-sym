@@ -1016,6 +1016,21 @@ function techosOeste() {
   return g;
 }
 
+// Techo a dos aguas: cumbrera a lo largo del lado más largo y las dos caras cayendo hacia afuera con "pendiente" en %.
+// "y" es la altura del alero. En construcción: solo la armazón.
+function dosAguas(g, e, c, y, w, h, marco) {
+  const enX = w >= h, largo = enX ? w : h, medio = (enX ? h : w) / 2, sube = medio * (+e.pendiente / 100);
+  const P = (s, t) => new THREE.Vector3(c.x + (enX ? s * largo / 2 : t * medio), y + sube * (1 - Math.abs(t)), c.z + (enX ? t * medio : s * largo / 2));   // s: a lo largo, t: −1 alero, 0 cumbrera, 1 alero
+  const n = Math.max(1, Math.round(largo / (3 * M)));
+  for (const t of [-1, 0, 1]) barraE(g, P(-1, t), P(1, t), 0.3, marco);
+  for (let k = 0; k <= n; k++) { const s = -1 + (2 * k) / n; for (const t of [-1, 1]) barraE(g, P(s, t), P(s, 0), 0.25, marco); }
+  if (e.estado === "en_proceso") return;
+  const lam = e.estado === "existe" ? new THREE.MeshStandardMaterial({ color: 0xd3d7da, metalness: 0.35, roughness: 0.45 }) : MAT.falta.clone();
+  lam.side = THREE.DoubleSide;
+  const sobre = (v) => { v.y += 0.2; return v; };
+  for (const t of [-1, 1]) panelE(g, [P(-1, t), P(1, t), P(1, 0), P(-1, 0)].map(sobre), lam);
+}
+
 // Techo agregado en el plano (p. ej. el de Entrega de vehículos): lámina sobre una armazón, a "alto" metros.
 // Falta: transparente. En construcción: solo la armazón. Hecho: armazón y lámina.
 function techoElemento(e) {
@@ -1023,6 +1038,7 @@ function techoElemento(e) {
   const g = new THREE.Group(); g.userData.techo = true; g.userData.elemento = e.id;
   const c = aEscena(X + W / 2, Y + H / 2), y = E.altura(X + W / 2, Y + H / 2) * M + (+e.alto || 4.5) * M, w = W * ESC, h = H * ESC;
   const marco = e.estado === "falta" ? MAT.falta : e.estado === "en_proceso" ? MAT.en_proceso : new THREE.MeshStandardMaterial({ color: 0x8b949b, metalness: 0.4, roughness: 0.5 });
+  if (+e.pendiente > 0) { dosAguas(g, e, c, y, w, h, marco); return g; }
   const viga = (lx, lz, px, pz) => { const v = new THREE.Mesh(new THREE.BoxGeometry(lx, 0.45, lz), marco); v.position.set(c.x + px, y - 0.3, c.z + pz); v.castShadow = e.estado !== "falta"; g.add(v); };
   if (e.estado === "existe") {   // ya está (fotos): lámina gris claro, vigas macomber (celosía) blancas en las orillas y polines por debajo
     const blanco = new THREE.MeshStandardMaterial({ color: 0xeceeef, metalness: 0.3, roughness: 0.5 });

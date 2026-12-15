@@ -31,7 +31,7 @@ function queHay(X, Y) {
 // Punto en % → { area, detalle, texto }
 export function lugarEn(px, py) {
   const area = areaEn(px, py), detalle = queHay((px / 100) * ANCHO, (py / 100) * ALTO);
-  const texto = [detalle, area && nombreArea(area)].filter(Boolean).join(" · ") || "Fuera de las áreas";
+  const texto = [...new Set([detalle, area && nombreArea(area)])].filter(Boolean).join(" · ") || "Fuera de las áreas";
   return { area, detalle, texto };
 }
 // Dónde está un trabajador ahora (texto corto), o "" si no tiene lugar

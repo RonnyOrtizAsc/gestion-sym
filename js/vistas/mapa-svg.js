@@ -110,6 +110,13 @@ function elemento(e) {
   const L = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (e.tipo === "techo") {   // techo: solo su contorno punteado con la cruz de proyección
     const c = e.estado === "existe" ? "#4d565e" : e.estado === "en_proceso" ? "#b26b00" : "#8ea3b8";
+    if (+e.pendiente > 0) {   // dos aguas: la cumbrera y hacia dónde cae cada cara
+      const x = L(pts[0], pts[1]) >= L(pts[0], pts[3]), q = x ? pts : [pts[1], pts[2], pts[3], pts[0]], a = entre(q[0], q[3], 0.5), b = entre(q[1], q[2], 0.5);
+      const flecha = (o, z) => { const p = entre(o, z, 0.6), v = entre(o, z, 0.85), k = L(p, v) || 1, u = [(v[0] - p[0]) / k * 6, (v[1] - p[1]) / k * 6];
+        return `M${f(p)}L${f(v)}M${f([v[0] - u[0] - u[1], v[1] - u[1] + u[0]])}L${f(v)}L${f([v[0] - u[0] + u[1], v[1] - u[1] - u[0]])}`; };
+      const en = entre(a, b, 0.5), alero = pts.map((p) => [p[0] + Math.sign(p[0] - en[0]) * 6, p[1] + Math.sign(p[1] - en[1]) * 6]);   // el contorno va un poco afuera, para no tapar las paredes
+      return `<g class="elem" stroke="${c}" stroke-width="2" fill="none"><path stroke-width="1.3" stroke-dasharray="10 7" d="M${alero.map(f).join("L")}Z"/><path stroke-dasharray="10 7" d="M${f(a)}L${f(b)}"/><path stroke-width="1.5" d="${flecha(en, entre(q[0], q[1], 0.5))}${flecha(en, entre(q[3], q[2], 0.5))}"/></g>`;
+    }
     return `<g class="elem" stroke="${c}" stroke-width="2" stroke-dasharray="10 7" fill="none"><path d="${d}"/><path d="M${f(pts[0])}L${f(pts[2])}M${f(pts[1])}L${f(pts[3])}" stroke-opacity=".5"/></g>`;
   }
   const falta = e.estado === "falta", proceso = e.estado === "en_proceso";

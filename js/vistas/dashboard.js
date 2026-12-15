@@ -190,7 +190,7 @@ function filasPaquete(pq, desde) {
   const pt = pq.punto, a = areaEn((pt[0] / ANCHO) * 100, (pt[1] / ALTO) * 100);
   let dia = desde;
   return pq.trabajos.map((t, k) => {
-    const f = { origen: `plano:${pq.id}:${String(k + 1).padStart(2, "0")}`, nombre: t.nombre, fase: `${pq.nombre.split(" ")[0]} · ${t.fase}`,
+    const f = { origen: `plano:${pq.id}:${String(k + 1).padStart(2, "0")}`, nombre: t.nombre, fase: `${pq.corto || pq.nombre.split(" ")[0]} · ${t.fase}`,
       area_id: a?.id || null, inicio: dia, fin: dia, cantidad: t.cantidad || null, unidad: t.unidad || null, encargado: null };
     dia = siguienteDia(dia); return f;
   });

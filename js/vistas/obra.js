@@ -13,7 +13,7 @@ import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
-const ESCENA = "./escena3d.js?v=191";
+const ESCENA = "./escena3d.js?v=192";
 
 const ZOOMS = [1, 1.6, 2.4, 3.4];
 let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") || "2d"; } catch (e) {}
@@ -358,7 +358,7 @@ export function render(V, { hacer, redibujar }) {
   const receso = !!ui.modo && !ui.editar, alm = ui.modo === "almuerzo";   // el modo rápido solo cambia lo que hace tocar a una PERSONA; lo demás del mapa sigue igual
   const nRec = enReceso().filter((r) => !esAlmuerzo(r)).length, nAlm = enReceso().filter(esAlmuerzo).length;
   const clave = JSON.stringify([S.areas.map((a) => [a.id, a.x, a.y, a.w, a.h, a.tipo, a.nombre, a.es_receso, a.uso_actual, a.estado]),
-    S.elementos.map((e) => [e.id, e.x, e.y, e.w, e.h, e.tipo, e.estado, e.forma, e.alto, e.grueso, e.trazo, e.material, e.huecos]), S.piezas]);
+    S.elementos.map((e) => [e.id, e.x, e.y, e.w, e.h, e.tipo, e.estado, e.forma, e.alto, e.grueso, e.trazo, e.material, e.huecos, e.pendiente]), S.piezas]);
   if (dibujo.clave !== clave) dibujo = { clave, svg: dibujarObra(S.areas, S.elementos, S.piezas) };
   const elSel = ui.elSel ? S.elementos.find((e) => e.id === ui.elSel) : null;
   const zr = S.areas.find((a) => a.es_receso);
@@ -1033,7 +1033,7 @@ export function render(V, { hacer, redibujar }) {
   $$("[data-subida]").forEach((b) => (b.onclick = () => { const e = elegido(); if (!e) return; const p = esquinas(e); guardarFigura(e, [p[1], p[2], p[3], p[0]]); }));
   $$("[data-girar]").forEach((b) => (b.onclick = () => { const e = elegido(); if (e && !e.trazo) guardarFigura(e, girar(esquinas(e), +b.dataset.girar)); }));
   $$("[data-copiar]").forEach((b) => (b.onclick = () => { const e = elegido(); if (!e || e.trazo) return;
-    ponerFigura({ tipo: e.tipo, estado: e.estado, nombre: e.nombre || null, alto: e.alto ?? null, ...guardable(correr(esquinas(e), U(1), U(1))) }, "Copia lista: muévela con el punto del centro"); }));
+    ponerFigura({ tipo: e.tipo, estado: e.estado, nombre: e.nombre || null, alto: e.alto ?? null, ...(e.pendiente ? { pendiente: e.pendiente } : {}), ...guardable(correr(esquinas(e), U(1), U(1))) }, "Copia lista: muévela con el punto del centro"); }));
   $$("[data-tipo]").forEach((b) => (b.onclick = () => { ui.nuevo = { tipo: b.dataset.tipo, p1: null, material: ui.nuevo?.material }; redibujar(); }));
   $$("[data-mat-nuevo]").forEach((b) => (b.onclick = () => { ui.nuevo.material = b.dataset.matNuevo; redibujar(); }));
   $$("[data-mat]").forEach((b) => (b.onclick = () => { const id = ui.elSel, material = b.dataset.mat;

@@ -1,7 +1,7 @@
 // Trabajos de obra nueva sacados de los planos (paquete por zona), para cargarlos al plan desde la app.
 // Cada trabajo: nombre, fase, cantidad y unidad (si el plano la da) y la hoja de donde sale.
 // Medidas: AR-06 (planta acotada), AR-09 (acabados y cuadros de puertas y ventanas), AR-11 (cielo y luminarias),
-// G-06 (demoliciones). Área del comedor según el trazo del AR-01: 7.48 × 5.35 m ≈ 40 m².
+// G-06 (demoliciones), AR-XX del 19-nov (conjunto, planta acotada y techo de las oficinas Marca 3). Área del comedor según el trazo del AR-01: 7.48 × 5.35 m ≈ 40 m².
 export const PAQUETES = [
   {
     id: "comedor",
@@ -27,6 +27,31 @@ export const PAQUETES = [
       { fase: "Instalaciones", nombre: "Luminarias: 11 en el comedor, 1 en el baño y 1 afuera de la puerta", cantidad: 13, unidad: "unidades", hoja: "AR-11" },
       { fase: "Instalaciones", nombre: "Cocineta con lavatrastos (esquina noreste)", hoja: "AR-06" },
       { fase: "Instalaciones", nombre: "Inodoro y lavamanos del baño", hoja: "AR-06" },
+    ],
+  },
+  {
+    id: "marca-3",
+    nombre: "Oficinas Marca 3",
+    corto: "Marca 3",
+    hojas: "AR-XX (19-nov)",
+    nota: "Oficinas nuevas de 14.35 × 10.69 m. El plano no dice materiales de pared, alturas, acabados ni luminarias: confirmarlos con Blokker antes de comprar.",
+    punto: [540, 320],
+    trabajos: [
+      { fase: "Obra", nombre: "Trazo y nivelación (14.35 × 10.69 m)", cantidad: 153, unidad: "m²", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Paredes de fachada: norte 12.83, oeste 2.69 y sur 14.35 m", cantidad: 29.9, unidad: "ml", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Pared este (contra el taller): confirmar si se usa la existente", cantidad: 10.7, unidad: "ml", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Divisiones entre las oficinas (4)", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Paredes de los 2 baños y de la cocineta", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Techo nuevo a dos aguas, pendiente 7 % (área en planta)", cantidad: 153, unidad: "m²", hoja: "AR-XX" },
+      { fase: "Instalaciones", nombre: "Agua y drenaje de los baños y la cocineta", hoja: "AR-XX" },
+      { fase: "Instalaciones", nombre: "Eléctrico y datos (falta el plano)", hoja: "Pendiente" },
+      { fase: "Obra", nombre: "Fachadas de vidrio: norte 1.40 y oeste 8.00 m (incluye la puerta principal)", cantidad: 9.4, unidad: "ml", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Frentes de vidrio de las 4 oficinas (1.75 + 1.75 + 2.27 + 1.75 m): confirmar material", cantidad: 7.5, unidad: "ml", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Gradas de la puerta principal", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Puertas: principal 1.05, oficinas 0.95 (5), baños 0.85 (2), inodoro 0.60 y cocineta 0.85 m", cantidad: 10, unidad: "unidades", hoja: "AR-XX" },
+      { fase: "Obra", nombre: "Mueble central que rodea la columna (0.94 × 3.62 m)", cantidad: 1, unidad: "unidades", hoja: "AR-XX" },
+      { fase: "Acabados", nombre: "Piso, cielo y pintura (falta la hoja de acabados)", hoja: "Pendiente" },
+      { fase: "Instalaciones", nombre: "Artefactos: 2 inodoros, 2 lavamanos, 1 mingitorio y lavatrastos", cantidad: 6, unidad: "unidades", hoja: "AR-XX" },
     ],
   },
   {
