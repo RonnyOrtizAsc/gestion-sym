@@ -1841,9 +1841,12 @@ function paredDibujada(e, areas) {
     m.castShadow = material !== MAT.falta && material !== MAT_VIDRIO; m.receiveShadow = true; g.add(m); return m;
   };
   const marca = (m, parte) => { if (m) m.userData.parte = parte; };
-  const tope = proceso ? altoM * 0.5 : altoM, macizo = falta ? MAT.falta : proceso ? MAT.en_proceso : enBodega && !+e.alto ? MAT_AMARILLO : MAT.existe;   // la pared de abajo de la bodega está pintada de amarillo (foto)
+  const tope = altoM, MITAD = altoM * 0.5, macizo = falta ? MAT.falta : proceso ? MAT.en_proceso : enBodega && !+e.alto ? MAT_AMARILLO : MAT.existe;   // la pared de abajo de la bodega está pintada de amarillo (foto)
+  // en construcción: lo de abajo lleno y lo de arriba transparente, pero completa, para que se vea cómo queda (con sus puertas)
+  const relleno = (s0, s1, d, alto) => { if (alto <= 0) return; if (!proceso) return void trozo(s0, s1, d, alto, macizo);
+    const t = d + alto; if (d < MITAD) trozo(s0, s1, d, Math.min(t, MITAD) - d, macizo); if (t > MITAD) trozo(s0, s1, Math.max(d, MITAD), t - Math.max(d, MITAD), MAT.falta); };
   for (const [s0, s1] of solidos) {
-    if (falta || proceso || mat === "block" || mat === "tablaroca" || mat === "densglass") trozo(s0, s1, 0, tope, macizo);
+    if (falta || proceso || mat === "block" || mat === "tablaroca" || mat === "densglass") relleno(s0, s1, 0, tope);
     else if (mat === "lamina") {   // murito abajo y lámina arriba; "quita" dice cuál ya se quitó
       if (e.quita !== "murito") marca(trozo(s0, s1, 0, MURITO, MAT_MURITO, grueso * 1.4), "murito");
       if (e.quita !== "lamina") marca(e.quita === "murito" ? trozo(s0, s1, 0, altoM, MAT_LAMINA, grueso * 0.6) : trozo(s0, s1, MURITO, altoM - MURITO, MAT_LAMINA, grueso * 0.6), "lamina"); }
@@ -1858,9 +1861,9 @@ function paredDibujada(e, areas) {
       if (h.e === "falta") continue;
     }
     const vent = h.t === "ventana", abajo = vent ? (h.d != null && h.h != null ? +h.d : 0.9) : +(h.d ?? 0), dintel = Math.min(h.h != null && (h.d != null || !vent) ? abajo + +h.h : 2.1, tope - 0.1);
-    trozo(h.s0, h.s1, dintel, tope - dintel, macizo);
-    if (abajo > 0) trozo(h.s0, h.s1, 0, Math.min(abajo, dintel), macizo);
-    if (vent && !proceso) { const m = trozo(h.s0, h.s1, abajo, dintel - abajo, falta ? VIDRIO_NUEVO : MAT_VIDRIO, grueso * 0.3); if (m && falta) m.castShadow = false; }
+    relleno(h.s0, h.s1, dintel, tope - dintel);
+    if (abajo > 0) relleno(h.s0, h.s1, 0, Math.min(abajo, dintel));
+    if (vent) { const m = trozo(h.s0, h.s1, abajo, dintel - abajo, falta || proceso ? VIDRIO_NUEVO : MAT_VIDRIO, grueso * 0.3); if (m && falta) m.castShadow = false; }
   }
   const p = aEscena(mx, my); g.position.set(p.x, base, p.z); g.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
   return g;
