@@ -1194,9 +1194,10 @@ function estructuraTaller(base) {
   const lamina = new THREE.MeshStandardMaterial({ color: 0xb4babf, metalness: 0.45, roughness: 0.5, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
   const y = base + ALTO_TALLER * M, z0 = aEscena(0, TALLER.y0 + 5).z, z1 = aEscena(0, TALLER.y1 - 5).z, largo = z1 - z0, zc = (z0 + z1) / 2;
   const X = (x) => aEscena(x, 0).x;
+  const concretoT = new THREE.MeshStandardMaterial({ color: 0x92958f, roughness: 0.95 }); concretoT.userData = { clave: "columnas-concreto-taller", nombre: "Columnas de concreto del taller" };
   for (const [cx, cy] of COLUMNAS_TALLER) {   // columnas delgadas de acero
     const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, alto = y - b;
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, alto, 0.45), perla); col.position.set(v.x, b + alto / 2, v.z); col.castShadow = true; E.edificios.add(col);   // las columnas se ven también al editar
+    const este = cx === 1331, col = new THREE.Mesh(new THREE.BoxGeometry(este ? 0.8 : 0.45, alto, este ? 0.8 : 0.45), este ? concretoT : perla); col.position.set(v.x, b + alto / 2, v.z); col.castShadow = true; E.edificios.add(col);   // las columnas se ven también al editar
   }
   const baseAm = new THREE.MeshStandardMaterial({ color: 0xe8a81c, roughness: 0.6 }); baseAm.userData = { clave: "base-columnas-taller", nombre: "Base amarilla de las columnas del taller" };
   for (const [cx, cy] of COLUMNAS_TALLER) {   // los primeros 1.5 m, amarillos (fotos 15-dic); las del este son de concreto y no llevan
@@ -1220,14 +1221,28 @@ function estructuraTaller(base) {
   const claro = new THREE.MeshStandardMaterial({ color: 0xdfe6ea, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   panel([1085, H], [1085, hC], claro); panel([1192, H], [1192, hC], claro);   // paredes cortas de la parte levantada (entra luz)
   const paso = 5 * M, n = Math.max(2, Math.round((zb - za) / paso));
-  for (let k = 0; k <= n; k++) {   // marcos cada ~5 m
+  // vigas de celosía: todas las varillas van en una sola malla instanciada (livianas para el celular)
+  const varillas = [], cel = (a, b, alto) => { const baja = (p) => p.clone().setY(p.y - alto * M), L = a.distanceTo(b), nn = Math.max(2, Math.round(L / (alto * M * 1.1)));
+    varillas.push([a, b, 0.14], [baja(a), baja(b), 0.14]);
+    for (let i = 0; i < nn; i++) { const p = a.clone().lerp(b, i / nn), q = a.clone().lerp(b, (i + 0.5) / nn), r = a.clone().lerp(b, (i + 1) / nn); varillas.push([p, baja(q), 0.07], [baja(q), r, 0.07]); } };
+  for (let k = 0; k <= n; k++) {   // marcos cada ~5 m: uno de celosía y uno de viga lisa (fotos y video 15-dic)
     const z = za + ((zb - za) * k) / n;
+    if (k % 2 === 0) {
+      cel(Pt(941, hO - 0.1, z), Pt(1085, H - 0.1, z), 0.45); cel(Pt(1192, H - 0.1, z), Pt(1331, hE - 0.1, z), 0.45);
+      barra(Pt(1085, H - 0.3, z), Pt(1085, hC, z), 0.3); barra(Pt(1192, H - 0.3, z), Pt(1192, hC, z), 0.3);
+      cel(Pt(1085, hC - 0.05, z), Pt(1138, hC + CUMBRE - 0.05, z), 0.35); cel(Pt(1138, hC + CUMBRE - 0.05, z), Pt(1192, hC - 0.05, z), 0.35);
+      cel(Pt(1085, hC - 0.55, z), Pt(1192, hC - 0.55, z), 0.35); continue;
+    }
     barra(Pt(941, hO - 0.3, z), Pt(1085, H - 0.3, z), 0.4); barra(Pt(1192, H - 0.3, z), Pt(1331, hE - 0.3, z), 0.4);
     barra(Pt(1085, H - 0.3, z), Pt(1085, hC, z), 0.3); barra(Pt(1192, H - 0.3, z), Pt(1192, hC, z), 0.3);       // paralelos de la parte levantada
     barra(Pt(1085, hC - 0.25, z), Pt(1138, hC + CUMBRE - 0.25, z), 0.4); barra(Pt(1138, hC + CUMBRE - 0.25, z), Pt(1192, hC - 0.25, z), 0.4);
     barra(Pt(1085, H - 0.3, z), Pt(1192, H - 0.3, z), 0.25);                                                   // cuerda de abajo
   }
-  for (const [x, h] of [[941, hO], [1085, H], [1085, hC], [1138, hC + CUMBRE], [1192, hC], [1192, H], [1331, hE]]) barra(Pt(x, h - 0.2, za), Pt(x, h - 0.2, zb), 0.22);   // largueros a lo largo
+  for (const [x, h] of [[941, hO], [1085, hC], [1138, hC + CUMBRE], [1192, hC], [1331, hE]]) barra(Pt(x, h - 0.2, za), Pt(x, h - 0.2, zb), 0.22);   // largueros a lo largo
+  cel(Pt(1085, H - 0.02, za), Pt(1085, H - 0.02, zb), 0.7); cel(Pt(1192, H - 0.02, za), Pt(1192, H - 0.02, zb), 0.7);   // las dos que cargan la parte levantada
+  { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), perla, varillas.length), ob = new THREE.Object3D();
+    varillas.forEach(([a, b, s], i) => { ob.position.copy(a).add(b).multiplyScalar(0.5); ob.lookAt(b); ob.scale.set(s, s, a.distanceTo(b)); ob.updateMatrix(); im.setMatrixAt(i, ob.matrix); });
+    im.frustumCulled = false; g.add(im); }
   filaNorteTaller(base, H);
   rampaEste(); sotano1();
   g.userData.techo = true;   // al editar el plano se esconde, igual que los techos
@@ -1379,6 +1394,10 @@ function filaNorteTaller(base, H) {
   for (let k = 0; k <= 8; k++) { const x = P[0] + ((P[1] - P[0]) * k) / 8; caja(x - 0.5, 702.6, x + 0.5, 703.6, 0.06, 3.1, marcoP); }
   for (const h of [0.06, 1.6, 2.3, 3.02]) caja(P[0], 702.6, P[1], 703.6, h, h + 0.08, marcoP);
   caja(1224, 701.9, 1225, 702.6, 0.1, 2.0, marcoP); caja(1240, 701.9, 1241, 702.6, 0.1, 2.0, marcoP); caja(1224, 701.9, 1241, 702.6, 1.94, 2.02, marcoP);   // puerta peatonal del portón
+  // este: viga a lo largo sobre ménsulas, una en cada columna; sur: paneles lisos montados sobre la lámina
+  const acero = new THREE.MeshStandardMaterial({ color: 0xaeb3b3, metalness: 0.3, roughness: 0.6 }); acero.userData = { clave: "viga-mensulas-taller", nombre: "Viga sobre ménsulas del taller" };
+  caja(1317, 70, 1320, 700, 3.4, 3.65, acero); for (const y of [87, 176, 264, 354, 444, 534, 620, 695]) { caja(1316, y - 1, 1329, y + 1, 3.28, 3.4, acero); caja(1327.5, y - 1, 1329, y + 1, 2.8, 3.3, acero); }
+  for (let x = 956; x < 1205; x += 19) { if ([1083, 1190].some((c) => Math.abs(x + 7.3 - c) < 9)) continue; caja(x, 704.6, x + 14.6, 706, 0.7, 1.6, grisOsc); caja(x, 704.6, x + 14.6, 706, 1.6, 2.4, grisCla); }
   // norte: lámina arriba de la fila (bodega, lockers y baños); y los dos tímpanos de la parte levantada
   caja(1028, 60.2, 1329, 61.8, 3.0, H - 0.1, lam);
   const lamT = lam.clone(); lamT.side = THREE.DoubleSide; lamT.userData = { ...lam.userData };
