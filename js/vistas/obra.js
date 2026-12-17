@@ -8,6 +8,7 @@ import { S, recesoAbierto, enReceso, recesoTurno, turnoDe, turnoActual, limiteRe
   ponerActividad, prestarRapido, cerrarPrestamo, disponibles, METROS_POR_UNIDAD, usarComoBodega, estadoPiezas, deshacer, puedeDeshacer, rehacer, puedeRehacer, guardarColor } from "../datos.js";
 import { esc, iniciales, primerNombre, ms, hhmm } from "../util.js";
 import { lugarEn, lugarDe, nombreArea, areaEn } from "./lugares.js";
+import { montarPlanos } from "./planos.js";
 import * as planDia from "./dashboard.js";
 import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
@@ -16,6 +17,7 @@ import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pe
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
 const ESCENA = "./escena3d.js?v=199";
 
+const VISTAS = (cual, planos = true) => [["2d", "2D"], ["3d", "3D"], ...(planos ? [["planos", "Planos"]] : [])].map(([k, t]) => `<button data-vista="${k}" aria-pressed="${k === cual}">${t}</button>`).join("");
 const ZOOMS = [1, 1.6, 2.4, 3.4, 5, 8];
 let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") || "2d"; } catch (e) {}
 let sinGenteGuardado = false; try { sinGenteGuardado = localStorage.getItem("sym-sin-gente") === "1"; } catch (e) {}
@@ -358,6 +360,15 @@ export function render(V, { hacer, redibujar }) {
   const cerrada = fueraDeJornada();
   const o = S.obra;
   if (!o) { V.innerHTML = `<h2>Obra</h2><p class="lead">Todavía no hay una obra activa.</p>`; return; }
+  const ponerVista = (b) => (b.onclick = () => { ui.vista = b.dataset.vista; try { localStorage.setItem("sym-vista", ui.vista); } catch (e) {} redibujar(); });
+  // Planos: las hojas del arquitecto, sin nada más encima (no se vuelve a armar con cada cambio de los datos)
+  if (ui.vista === "planos") {
+    if (V.querySelector(".planos")) return;
+    Object.assign(ui, { editar: false, medir: null, modo: null, sel: null, areaSel: null, elSel: null, pz: null, nuevo: null, moviendo: false });
+    V.innerHTML = `<div class="barra-mapa"><h2 class="planos-titulo">Planos</h2><div class="seg mini flot-vista tres" role="group" aria-label="Vista">${VISTAS("planos")}</div></div><div id="planosVista"></div>`;
+    V.querySelectorAll("[data-vista]").forEach(ponerVista);
+    montarPlanos(V.querySelector("#planosVista")); return;
+  }
   const prop = ANCHO / ALTO;
   const receso = !!ui.modo && !ui.editar, alm = ui.modo === "almuerzo";   // el modo rápido solo cambia lo que hace tocar a una PERSONA; lo demás del mapa sigue igual
   const nRec = enReceso().filter((r) => !esAlmuerzo(r)).length, nAlm = enReceso().filter(esAlmuerzo).length;
@@ -397,7 +408,7 @@ export function render(V, { hacer, redibujar }) {
         ${ui.editar ? `<button class="flot-btn icono" id="hudDeshacer" aria-label="Deshacer lo último" title="Deshacer (Ctrl+Z)" ${puedeDeshacer() ? "" : "disabled"}>${ICONO.deshacer}</button>
           <button class="flot-btn icono" id="hudRehacer" aria-label="Rehacer" title="Rehacer (Ctrl+Y)" ${puedeRehacer() ? "" : "disabled"}>${ICONO.rehacer}</button>` : ""}</div>
       <div class="flot-grupo">${ui.editar ? "" : `<button class="flot-btn icono ${ui.sinGente ? "on" : ""}" id="verGente" aria-pressed="${ui.sinGente}" aria-label="${ui.sinGente ? "Mostrar a los trabajadores" : "Ocultar a los trabajadores y ver solo el plano"}" title="${ui.sinGente ? "Mostrar trabajadores" : "Solo el plano"}">${ui.sinGente ? ICONO.ojoNo : ICONO.ojo}</button>`}
-      <div class="seg mini flot-vista" role="group" aria-label="Vista"><button data-vista="2d" aria-pressed="${!es3d}">2D</button><button data-vista="3d" aria-pressed="${es3d}">3D</button></div></div>
+      <div class="seg mini flot-vista ${ui.editar ? "" : "tres"}" role="group" aria-label="Vista">${VISTAS(es3d ? "3d" : "2d", !ui.editar)}</div></div>
     </div>`;
   // Solo en 2D: qué planta se ve, las medidas fijas y la regla
   const BARRA_PLANO = `<div class="barra-plano">
@@ -979,7 +990,7 @@ export function render(V, { hacer, redibujar }) {
   $$("[data-piso]").forEach((b) => (b.onclick = () => { ui.piso = b.dataset.piso; ui.libre = ui.pared = ui.regla = null; ui.elSel = null; ui.pz = null; try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} redibujar(); }));
   $$("#usarRegla").forEach((b) => (b.onclick = () => { ui.medir = ui.medir ? null : "cuarto"; ui.herr = "mano"; ui.inicio = null; ui.libre = ui.pared = ui.regla = null; ui.nuevo = null; redibujar(); }));
   $$("[data-medir]").forEach((b) => (b.onclick = () => { ui.medir = b.dataset.medir; ui.libre = ui.pared = ui.regla = null; redibujar(); }));
-  $$("[data-vista]").forEach((b) => (b.onclick = () => { ui.vista = b.dataset.vista; try { localStorage.setItem("sym-vista", ui.vista); } catch (e) {} redibujar(); }));
+  $$("[data-vista]").forEach(ponerVista);
   $$("[data-w]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); if (b.dataset.solto) return; tocarPersona(b.dataset.w); }));
   $$("[data-cerrar]").forEach((b) => (b.onclick = cerrar));
   $$("[data-cancelar-mover]").forEach((b) => (b.onclick = () => { ui.moviendo = false; redibujar(); }));
