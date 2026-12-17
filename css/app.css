@@ -616,9 +616,6 @@ nav.tabs a[hidden]{display:none}
 .capa-cotas .cuarto{fill:#c4ee4a;fill-opacity:.28}.capa-cotas .tocada{stroke:#c4ee4a;stroke-opacity:.75;fill:none}.capa-cotas circle{fill:#1d2125}
 
 /* Hojas del arquitecto */
-.flot-vista.tres{min-width:168px;flex:0 1 220px;margin-left:auto}.flot-vista.tres button{min-width:46px}.flot-vista.tres button[data-vista="planos"]{min-width:64px}
-.planos-titulo{margin:0;font-size:20px}
-.planos-elige select{width:100%;min-height:46px;font-size:16px;font-weight:700;margin-bottom:8px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font-family:inherit}
 .planos-nota{margin:0 0 8px;font-size:13px;color:var(--muted)}
 .planos-nota .enlace{background:none;border:0;padding:6px 0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline}
 .planos-visor{position:relative;height:calc(100dvh - 268px);min-height:380px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
@@ -631,3 +628,13 @@ nav.tabs a[hidden]{display:none}
 .planos-grande{position:absolute;z-index:9;right:8px;top:8px;height:38px;font-size:13px}
 .planos-visor.grande .planos-grande{top:calc(8px + env(safe-area-inset-top))}
 .oculto-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ver-plano{flex:1 1 0;min-width:0;height:44px;font:inherit;font-size:16px;font-weight:700;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-overflow:ellipsis}
+.cotas-plano{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.cotas-plano.lejos{display:none}
+.cotas-plano path{stroke:#1d2125;stroke-width:.55;stroke-opacity:.8;fill:none}
+.cotas-plano text{font-family:var(--f-ui);font-size:4.7px;font-weight:700;fill:#1d2125;stroke:#fff;stroke-width:1.3px;stroke-linejoin:round;paint-order:stroke;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+.mapa .mundo text.et:has(tspan){transition:opacity .15s}
+.mapa.cerca .mundo text.et:has(tspan){opacity:.24;stroke:none}   /* de cerca mandan las cotas, el nombre queda de fondo */
+.barra-mapa>.flot-btn,.barra-mapa>.flot-grupo{flex:none}
+.barra-mapa .flot-btn.icono{min-width:44px}
+.barra-mapa>span+.flot-vista{flex:0 0 124px}

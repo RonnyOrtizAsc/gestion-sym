@@ -1,6 +1,7 @@
 // Medidas en el plano 2D: largo de cada pared, ancho de puertas y ventanas, medida libre de un cuarto y regla de punto a punto.
 // También separa lo de arriba y lo de abajo donde hay dos plantas. Todo en unidades del mapa (1 unidad = 5.6 cm).
 import { dibujarObra, PIEZAS, CAJAS, estadoPieza, segmentos, puntas, gruesoPared, tramosPared, CHICAS, rampaDe, ANCHO, ALTO } from "./mapa-svg.js";
+import { COTAS } from "../planos/cotas-ar.js";
 const M = 0.056;
 export const fmCota = (u) => { const m = u * M; return m >= 10 ? m.toFixed(1) : m.toFixed(2); };
 
@@ -23,7 +24,7 @@ export function pisoDe(e) {
 }
 export const elementoVisible = (e, piso) => !piso || !pisoDe(e) || pisoDe(e) === piso;
 export const piezasDePiso = (piezas, piso) => piso !== "abajo" ? piezas : { ...piezas, ...Object.fromEntries([...SOLO_ARRIBA].map((i) => [i, "oculta"])) };
-const CUARTOS = [["CAFÉ", 742, 741, 6], ["BAÑO", 790, 730, 5], ["SALA DE ESPERA", 754, 790, 6], ["EJECUTIVA SVC", 766, 880, 5], ["CAJA", 748, 898, 5]];   // AR-XX 19-nov
+const CUARTOS = [["CAFÉ", 741, 728, 5.5], ["BAÑO", 790, 730, 5], ["SALA DE ESPERA", 754, 790, 6], ["EJECUTIVA SVC", 766, 880, 5], ["CAJA", 748, 898, 5]];   // AR-XX 19-nov
 const rot2 = (t, x, y, fs) => `<text class="et" style="stroke-width:${fs / 4}px" x="${x}" y="${y}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle">${t}</text>`;
 // El plano en 2D con una sola planta a la vista
 export function vistaPiso(S, piso) {
@@ -141,3 +142,9 @@ export function capaCotas(m, k, v) {
 }
 export const textoPared = (w) => `${fmCota(Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]))} m de largo`;
 export const textoLibre = (L) => L.w != null && L.h != null ? `${fmCota(L.w)} × ${fmCota(L.h)} m · ${(L.w * L.h * M * M).toFixed(1)} m²` : L.w != null ? `${fmCota(L.w)} m de ancho` : L.h != null ? `${fmCota(L.h)} m de largo` : "Aquí no hay paredes cerca";
+
+// Las cotas del arquitecto sobre el 2D, en su lugar y a su tamaño, como en el plano impreso
+export function cotasPlano(piso) {
+  const capas = [COTAS.todas, ...(piso === "abajo" ? [] : [COTAS.arriba])];
+  return `<svg class="cotas-plano" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none" aria-hidden="true"><path d="${capas.map((c) => c.d).join("")}"/>${capas.flatMap((c) => c.t).map(([x, y, g, t]) => `<text x="${x}" y="${y}"${g ? ` transform="rotate(${g} ${x} ${y})"` : ""}>${t}</text>`).join("")}</svg>`;
+}

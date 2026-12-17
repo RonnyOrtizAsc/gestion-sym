@@ -1,4 +1,4 @@
-// Vista "Planos": las hojas del arquitecto tal cual (cotas, techos, cortes…), para acercarse con los dedos.
+// Las otras vistas del plano 2D (techos, cortes, cielos, acabados…): hojas del arquitecto tal cual, para acercarse con los dedos.
 // Cada hoja es un archivo cifrado (planos/*.bin) partido en cuadritos a varios tamaños; la lista y la clave están en la base
 // de datos (tabla planos) y solo las puede leer quien tiene acceso a la app.
 import { sb } from "../datos.js";
@@ -10,25 +10,27 @@ const vistas = {};   // dónde se quedó viendo cada hoja
 const fichas = new Map();   // cuadritos ya abiertos
 const el = (q) => raiz.querySelector(q);
 
-export async function montarPlanos(cont) {
-  if (raiz) { cont.replaceChildren(raiz); medir(); return; }
+// Las plantas acotadas no salen en la lista: sus cotas ya están dibujadas en el plano 2D
+const EN_EL_2D = new Set(["nuevo-planta", "nuevo-marca3", "ar-01", "ar-05", "ar-06", "ar-07"]);
+export async function hojasPlanos() {
+  if (!lista) { const { data, error } = await sb.from("planos").select("*").order("orden"); if (error || !data?.length) return null; lista = data.filter((p) => !EN_EL_2D.has(p.id)).map((p) => (p.id === "nuevo-techo" ? { ...p, grupo: "Techos" } : p)); }
+  return lista;
+}
+export const hojasListas = () => lista;
+export async function montarPlanos(cont, id) {
+  if (raiz) { cont.replaceChildren(raiz); if (actual?.id === id) medir(); else abrirHoja(id); return; }
   raiz = document.createElement("div"); raiz.className = "planos";
-  raiz.innerHTML = `<div class="planos-elige"><label class="oculto-lector" for="planoHoja">Hoja del plano</label><select id="planoHoja" disabled><option>Cargando planos…</option></select></div>
-    <p class="planos-nota" hidden></p>
+  raiz.innerHTML = `<p class="planos-nota" hidden></p>
     <div class="planos-visor"><canvas aria-label="Plano"></canvas><p class="cargando"></p>
       <div class="flot flot-abajo"><button class="flot-btn icono" data-pz="1" aria-label="Acercar">+</button><button class="flot-btn icono" data-pz="-1" aria-label="Alejar">−</button>
         <button class="flot-btn icono" data-pz="0" aria-label="Ver la hoja completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
       <button class="flot-btn planos-grande" aria-pressed="false">Pantalla completa</button></div>`;
   cont.replaceChildren(raiz); eventos();
-  await cargarLista();
+  await abrirHoja(id);
 }
-async function cargarLista() {
-  const { data, error } = await sb.from("planos").select("*").order("orden");
-  if (error || !data?.length) { aviso("No se pudieron cargar los planos. Revisa el internet y toca aquí para intentar otra vez.", cargarLista); return; }
-  lista = data; const grupos = [...new Set(lista.map((p) => p.grupo))], s = el("select");
-  s.innerHTML = grupos.map((g) => `<optgroup label="${esc(g)}">${lista.filter((p) => p.grupo === g).map((p) => `<option value="${esc(p.id)}">${esc(p.titulo)}</option>`).join("")}</optgroup>`).join(""); s.disabled = false;
-  let ultimo = null; try { ultimo = localStorage.getItem("sym-plano"); } catch (e) {}
-  abrir(lista.some((p) => p.id === ultimo) ? ultimo : (lista.find((p) => p.inicial) || lista[0]).id);
+async function abrirHoja(id) {
+  if (!(await hojasPlanos())) return aviso("No se pudieron cargar los planos. Revisa el internet y toca aquí para intentar otra vez.", () => abrirHoja(id));
+  abrir(id);
 }
 function aviso(texto, otra = null) { const p = el(".cargando"); p.hidden = !texto; p.textContent = texto || ""; p.onclick = otra; }
 
@@ -44,10 +46,8 @@ async function abrir(id) {
   const p = lista.find((q) => q.id === id), yo = ++turno; if (!p) return;
   if (actual && v) vistas[actual.id] = { ...v };
   actual = p; hoja = null; v = null; fichas.forEach((f) => f.close?.()); fichas.clear(); pintar();
-  el("select").value = id; try { localStorage.setItem("sym-plano", id); } catch (e) {}
   const n = el(".planos-nota"); n.hidden = !p.nota;
-  n.innerHTML = p.nota ? `${esc(p.nota)}${p.ver ? ` <button class="enlace" data-ver="${esc(p.ver)}">Ver hoja nueva</button>` : ""}` : "";
-  const b = n.querySelector("[data-ver]"); if (b) b.onclick = () => abrir(b.dataset.ver);
+  n.textContent = p.nota || "";
   aviso("Abriendo el plano…"); medir();
   try {
     const d = new Uint8Array(await bajar(p)), k = await crypto.subtle.importKey("raw", Uint8Array.from(p.clave.match(/../g), (h) => parseInt(h, 16)), "AES-GCM", false, ["decrypt"]);
@@ -115,7 +115,6 @@ function eventos() {
   c.addEventListener("pointerup", fin); c.addEventListener("pointercancel", fin);
   c.addEventListener("wheel", (e) => { e.preventDefault(); zoomEn(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), ...loc(e)); }, { passive: false });
   raiz.querySelectorAll("[data-pz]").forEach((b) => (b.onclick = () => { const [w, h] = tam(); zoomEn({ 1: 1.8, "-1": 1 / 1.8, 0: 0.001 }[b.dataset.pz], w / 2, h / 2); }));
-  el("select").onchange = (e) => abrir(e.target.value);
   const g = el(".planos-grande"), grande = (si) => { vi.classList.toggle("grande", si); g.setAttribute("aria-pressed", si); g.textContent = si ? "Cerrar" : "Pantalla completa"; medir(); };
   g.onclick = () => grande(!vi.classList.contains("grande"));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && vi.classList.contains("grande")) grande(false); });

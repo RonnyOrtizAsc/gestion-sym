@@ -8,21 +8,21 @@ import { S, recesoAbierto, enReceso, recesoTurno, turnoDe, turnoActual, limiteRe
   ponerActividad, prestarRapido, cerrarPrestamo, disponibles, METROS_POR_UNIDAD, usarComoBodega, estadoPiezas, deshacer, puedeDeshacer, rehacer, puedeRehacer, guardarColor } from "../datos.js";
 import { esc, iniciales, primerNombre, ms, hhmm } from "../util.js";
 import { lugarEn, lugarDe, nombreArea, areaEn } from "./lugares.js";
-import { montarPlanos } from "./planos.js";
+import { montarPlanos, hojasPlanos, hojasListas } from "./planos.js";
 import * as planDia from "./dashboard.js";
 import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
-import { capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
+import { cotasPlano, capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
 const ESCENA = "./escena3d.js?v=199";
 
-const VISTAS = (cual, planos = true) => [["2d", "2D"], ["3d", "3D"], ...(planos ? [["planos", "Planos"]] : [])].map(([k, t]) => `<button data-vista="${k}" aria-pressed="${k === cual}">${t}</button>`).join("");
+const VISTAS = (cual) => [["2d", "2D"], ["3d", "3D"]].map(([k, t]) => `<button data-vista="${k}" aria-pressed="${k === cual}">${t}</button>`).join("");
 const ZOOMS = [1, 1.6, 2.4, 3.4, 5, 8];
-let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") || "2d"; } catch (e) {}
+let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") === "3d" ? "3d" : "2d"; } catch (e) {}
 let sinGenteGuardado = false; try { sinGenteGuardado = localStorage.getItem("sym-sin-gente") === "1"; } catch (e) {}
 let pisoGuardado = "arriba"; try { pisoGuardado = localStorage.getItem("sym-piso") === "abajo" ? "abajo" : "arriba"; } catch (e) {}
-const ui = { piso: pisoGuardado, medir: null, libre: null, pared: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
+const ui = { hoja: null, piso: pisoGuardado, medir: null, libre: null, pared: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
   vista: vistaGuardada, sinGente: sinGenteGuardado, zoom: 1, sel: null, areaSel: null, moviendo: false,
   editar: false, elSel: null, nuevo: null, borrar: false,
   prestar: null, verPrestamos: false, perdida: null,
@@ -361,13 +361,19 @@ export function render(V, { hacer, redibujar }) {
   const o = S.obra;
   if (!o) { V.innerHTML = `<h2>Obra</h2><p class="lead">Todavía no hay una obra activa.</p>`; return; }
   const ponerVista = (b) => (b.onclick = () => { ui.vista = b.dataset.vista; try { localStorage.setItem("sym-vista", ui.vista); } catch (e) {} redibujar(); });
-  // Planos: las hojas del arquitecto, sin nada más encima (no se vuelve a armar con cada cambio de los datos)
-  if (ui.vista === "planos") {
-    if (V.querySelector(".planos")) return;
+  // Qué se ve en el 2D: la planta (con cotas), la planta de abajo, o otra hoja del arquitecto (techos, cortes, cielos…)
+  const hojas = ui.editar ? [] : hojasListas() || [], cualVer = ui.hoja || "piso:" + ui.piso;
+  const opcion = (v, t) => `<option value="${esc(v)}" ${v === cualVer ? "selected" : ""}>${esc(t)}</option>`;
+  const ELEGIR = `<label class="oculto-lector" for="verPlano">Qué plano ver</label><select id="verPlano" class="ver-plano"><optgroup label="Planta">${opcion("piso:arriba", "Planta con cotas")}${opcion("piso:abajo", "Planta de abajo: bodega y sótano")}</optgroup>${[...new Set(hojas.map((h) => h.grupo))].map((g) => `<optgroup label="${esc(g)}">${hojas.filter((h) => h.grupo === g).map((h) => opcion(h.id, h.titulo)).join("")}</optgroup>`).join("")}</select>`;
+  const ponerElegir = () => { const s = V.querySelector("#verPlano"); if (!s) return;
+    s.onchange = () => { const v = s.value; ui.libre = ui.pared = ui.regla = null; ui.elSel = null; ui.pz = null; if (v.startsWith("piso:")) { ui.hoja = null; ui.piso = v.slice(5); try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} } else ui.hoja = v; redibujar(); };
+    if (!hojasListas() && !ui.pidioHojas) { ui.pidioHojas = true; hojasPlanos().then((l) => { if (l) redibujar(); else setTimeout(() => (ui.pidioHojas = false), 8000); }).catch(() => (ui.pidioHojas = false)); } };
+  if (ui.vista === "2d" && ui.hoja) {
+    const ya = V.querySelector("#planosVista"); if (ya?.dataset.hoja === ui.hoja) return;   // no se vuelve a armar con cada cambio de los datos
     Object.assign(ui, { editar: false, medir: null, modo: null, sel: null, areaSel: null, elSel: null, pz: null, nuevo: null, moviendo: false });
-    V.innerHTML = `<div class="barra-mapa"><h2 class="planos-titulo">Planos</h2><div class="seg mini flot-vista tres" role="group" aria-label="Vista">${VISTAS("planos")}</div></div><div id="planosVista"></div>`;
-    V.querySelectorAll("[data-vista]").forEach(ponerVista);
-    montarPlanos(V.querySelector("#planosVista")); return;
+    V.innerHTML = `<div class="barra-mapa"><span></span><div class="seg mini flot-vista" role="group" aria-label="Vista">${VISTAS("2d")}</div></div><div class="barra-plano">${ELEGIR}</div><div id="planosVista" data-hoja="${esc(ui.hoja)}"></div>`;
+    V.querySelectorAll("[data-vista]").forEach(ponerVista); ponerElegir();
+    montarPlanos(V.querySelector("#planosVista"), ui.hoja); return;
   }
   const prop = ANCHO / ALTO;
   const receso = !!ui.modo && !ui.editar, alm = ui.modo === "almuerzo";   // el modo rápido solo cambia lo que hace tocar a una PERSONA; lo demás del mapa sigue igual
@@ -408,11 +414,11 @@ export function render(V, { hacer, redibujar }) {
         ${ui.editar ? `<button class="flot-btn icono" id="hudDeshacer" aria-label="Deshacer lo último" title="Deshacer (Ctrl+Z)" ${puedeDeshacer() ? "" : "disabled"}>${ICONO.deshacer}</button>
           <button class="flot-btn icono" id="hudRehacer" aria-label="Rehacer" title="Rehacer (Ctrl+Y)" ${puedeRehacer() ? "" : "disabled"}>${ICONO.rehacer}</button>` : ""}</div>
       <div class="flot-grupo">${ui.editar ? "" : `<button class="flot-btn icono ${ui.sinGente ? "on" : ""}" id="verGente" aria-pressed="${ui.sinGente}" aria-label="${ui.sinGente ? "Mostrar a los trabajadores" : "Ocultar a los trabajadores y ver solo el plano"}" title="${ui.sinGente ? "Mostrar trabajadores" : "Solo el plano"}">${ui.sinGente ? ICONO.ojoNo : ICONO.ojo}</button>`}
-      <div class="seg mini flot-vista ${ui.editar ? "" : "tres"}" role="group" aria-label="Vista">${VISTAS(es3d ? "3d" : "2d", !ui.editar)}</div></div>
+      <div class="seg mini flot-vista" role="group" aria-label="Vista">${VISTAS(es3d ? "3d" : "2d")}</div></div>
     </div>`;
   // Solo en 2D: qué planta se ve, las medidas fijas y la regla
   const BARRA_PLANO = `<div class="barra-plano">
-      <div class="seg mini flot-vista" role="group" aria-label="Planta"><button data-piso="arriba" aria-pressed="${ui.piso === "arriba"}">Arriba</button><button data-piso="abajo" aria-pressed="${ui.piso === "abajo"}">Abajo</button></div>
+      ${ELEGIR}
       <div class="flot-grupo"><button class="flot-btn ${ui.medir ? "on" : ""}" id="usarRegla" aria-pressed="${!!ui.medir}">${ICONO.regla}Medir</button></div>
     </div>${ui.medir ? `<div class="pista medir"><div class="seg mini" role="group" aria-label="Qué medir"><button data-medir="cuarto" aria-pressed="${ui.medir === "cuarto"}">Cuarto o pared</button><button data-medir="puntos" aria-pressed="${ui.medir === "puntos"}">De punto a punto</button></div>
       <p>${ui.medir === "cuarto" ? (ui.pared ? `<b>${textoPared(ui.pared)}</b>` : ui.libre ? `<b>${textoLibre(ui.libre)}</b>` : "Toca adentro de un cuarto, o toca una pared.")
@@ -592,6 +598,9 @@ export function render(V, { hacer, redibujar }) {
   } else {
     const mapa = V.querySelector("#mapaScroll");
     if (scroll) { mapa.scrollLeft = scroll[0]; mapa.scrollTop = scroll[1]; }
+    // Las cotas del arquitecto van siempre en el plano; de muy lejos se esconden porque solo harían mancha
+    { const mp = V.querySelector(".mapa"); mp.querySelector(".mundo")?.insertAdjacentHTML("afterend", cotasPlano(piso)); const cp = mp.querySelector(".cotas-plano");
+      const ver = () => { const an = mp.getBoundingClientRect().width; if (cp && an) { cp.classList.toggle("lejos", ANCHO / an > 1.7); mp.classList.toggle("cerca", ANCHO / an < 1.3); } }; ver(); new ResizeObserver(ver).observe(mp); }
     // Cotas de lo que se tocó: se dibujan según lo acercado que esté el mapa, para que el número siempre se lea igual
     if (ui.medir && (ui.libre || ui.pared || ui.regla)) { const mp = V.querySelector(".mapa"); let antes = 0;
       const poner = () => { const r = mp.getBoundingClientRect(), c = mapa.getBoundingClientRect(), an = r.width; if (!an || Math.abs(an - antes) < 2 || mp.style.transform) return; antes = an;
@@ -987,7 +996,7 @@ export function render(V, { hacer, redibujar }) {
   function cerrarTodo() { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; }
   const cerrar = () => { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; redibujar(); };
   $$("[data-sotano]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.vista = "3d"; ui.irSotano = true; redibujar(); }));
-  $$("[data-piso]").forEach((b) => (b.onclick = () => { ui.piso = b.dataset.piso; ui.libre = ui.pared = ui.regla = null; ui.elSel = null; ui.pz = null; try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} redibujar(); }));
+  ponerElegir();
   $$("#usarRegla").forEach((b) => (b.onclick = () => { ui.medir = ui.medir ? null : "cuarto"; ui.herr = "mano"; ui.inicio = null; ui.libre = ui.pared = ui.regla = null; ui.nuevo = null; redibujar(); }));
   $$("[data-medir]").forEach((b) => (b.onclick = () => { ui.medir = b.dataset.medir; ui.libre = ui.pared = ui.regla = null; redibujar(); }));
   $$("[data-vista]").forEach(ponerVista);
