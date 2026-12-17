@@ -1,6 +1,6 @@
 // Medidas en el plano 2D: largo de cada pared, ancho de puertas y ventanas, medida libre de un cuarto y regla de punto a punto.
 // También separa lo de arriba y lo de abajo donde hay dos plantas. Todo en unidades del mapa (1 unidad = 5.6 cm).
-import { dibujarObra, PIEZAS, CAJAS, estadoPieza, grupoDe, segmentos, puntas, gruesoPared, tramosPared, CHICAS, rampaDe, ANCHO, ALTO } from "./mapa-svg.js";
+import { dibujarObra, PIEZAS, CAJAS, estadoPieza, segmentos, puntas, gruesoPared, tramosPared, CHICAS, rampaDe, ANCHO, ALTO } from "./mapa-svg.js";
 const M = 0.056;
 export const fmCota = (u) => { const m = u * M; return m >= 10 ? m.toFixed(1) : m.toFixed(2); };
 
@@ -46,10 +46,10 @@ export const PORTON_BODEGA = { x0: 757, x1: 798, y: 714.9 };   // portón de aba
 
 // ---------- Paredes que detienen la medida ----------
 const PARED = new Set(["muro", "lamina", "borde", "fino"]);
-let cache = { clave: null, segs: null, cotas: null };
+let cache = { clave: null, segs: null };
 const datos = (S, piso) => {
   const clave = piso + JSON.stringify([S.piezas, S.elementos.map((e) => [e.id, e.trazo, e.grueso, e.huecos, e.estado, e.piso, e.x, e.y])]);
-  if (cache.clave !== clave) cache = { clave, segs: segmentosPared(S, piso), cotas: null };
+  if (cache.clave !== clave) cache = { clave, segs: segmentosPared(S, piso) };
   return cache;
 };
 function segmentosPared(S, piso) {
@@ -66,64 +66,75 @@ function segmentosPared(S, piso) {
   }
   return out;
 }
-// Medida libre desde un punto: hasta la primera pared a cada lado (izquierda, derecha, arriba, abajo)
-export function libre(S, piso, x, y) {
-  const r = { x0: null, x1: null, y0: null, y1: null };
-  for (const [a, b] of datos(S, piso).segs) {
+function rayos(segs, x, y) {   // primera pared a cada lado de un punto
+  const r = { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity };
+  for (const [a, b] of segs) {
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    if (Math.abs(dy) > 0.5 && (a[1] - y) * (b[1] - y) <= 0) { const q = a[0] + (dx * (y - a[1])) / dy; if (q <= x && (r.x0 == null || q > r.x0)) r.x0 = q; if (q > x && (r.x1 == null || q < r.x1)) r.x1 = q; }
-    if (Math.abs(dx) > 0.5 && (a[0] - x) * (b[0] - x) <= 0) { const q = a[1] + (dy * (x - a[0])) / dx; if (q <= y && (r.y0 == null || q > r.y0)) r.y0 = q; if (q > y && (r.y1 == null || q < r.y1)) r.y1 = q; }
+    if (Math.abs(dy) > 0.5 && (a[1] - y) * (b[1] - y) <= 0) { const q = a[0] + (dx * (y - a[1])) / dy; if (q <= x) r.x0 = Math.max(r.x0, q); else r.x1 = Math.min(r.x1, q); }
+    if (Math.abs(dx) > 0.5 && (a[0] - x) * (b[0] - x) <= 0) { const q = a[1] + (dy * (x - a[0])) / dx; if (q <= y) r.y0 = Math.max(r.y0, q); else r.y1 = Math.min(r.y1, q); }
   }
+  return r;
+}
+// Medida libre de un cuarto desde el punto tocado. Se mide por 7 líneas juntas y vale la de en medio: así no se sale por una puerta
+export function libre(S, piso, x, y) {
+  const segs = datos(S, piso).segs, c = rayos(segs, x, y), F = [-3, -2, -1, 0, 1, 2, 3].map((i) => (i / 3) * (1.2 / M));
+  const corre = (f, menos, mas) => f < 0 ? Math.max(f, -menos * 0.8 * Math.abs(f) / (1.2 / M)) : Math.min(f, mas * 0.8 * f / (1.2 / M)), med = (l) => l.sort((p, q) => p - q)[3];
+  const H = F.map((f) => rayos(segs, x, y + corre(f, y - c.y0, c.y1 - y))), V = F.map((f) => rayos(segs, x + corre(f, x - c.x0, c.x1 - x), y));
+  const n = (v) => (Number.isFinite(v) ? v : null), r = { x0: n(med(H.map((q) => q.x0))), x1: n(med(H.map((q) => q.x1))), y0: n(med(V.map((q) => q.y0))), y1: n(med(V.map((q) => q.y1))) };
   return { x, y, ...r, w: r.x0 != null && r.x1 != null ? r.x1 - r.x0 : null, h: r.y0 != null && r.y1 != null ? r.y1 - r.y0 : null };
 }
 
-// ---------- Cotas de paredes ----------
-function cotas(S, piso) {
-  const D = datos(S, piso); if (D.cotas) return D.cotas;
-  const out = [], vistos = new Set();
-  const poner = (a, b, t) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L * M >= 0.3) out.push({ a, b, L, t }); };
-  PIEZAS.forEach(([c], i) => {
-    if (!["muro", "lamina"].includes(c) || vistos.has(i) || CHICAS.has(i) || estadoPieza(i, S.piezas) === "quitado" || !piezaVisible(i, piso)) return;
-    grupoDe(i).forEach((k) => vistos.add(k));
-    const s = segmentos(i).reduce((m, q) => { const L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); return L > m.L ? { L, q } : m; }, { L: 0, q: null });
-    if (s.q && s.L * M >= 0.6) poner(s.q[0], s.q[1], "pared");
-  });
+// ---------- Cotas (solo de lo que se toca) ----------
+// Qué pared está bajo el dedo: sus puntas y los cortes de sus puertas y ventanas
+export function paredEn(S, piso, x, y, radio) {
+  const dist = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); };
+  let mejor = null, d = radio;
   for (const e0 of S.elementos) {
     if (!e0.trazo || !elementoVisible(e0, piso)) continue;
-    const e = huecosDePiso(e0, piso), { a, u, L, huecos } = tramosPared(e), P = (s) => [a[0] + u[0] * s, a[1] + u[1] * s];
-    if (L * M >= 0.6) poner(P(0), P(L), "pared");
-    for (const h of huecos) poner(P(h.s0), P(h.s1), "hueco");
+    const e = huecosDePiso(e0, piso), { a, b, L, u, huecos } = tramosPared(e), q = dist(a, b) - 1;   // a igual distancia gana la pared editable: esa sabe sus puertas
+    if (q >= d) continue; d = q;
+    const s = [0, ...huecos.flatMap((h) => [h.s0, h.s1]), L].filter((v, i, l) => !i || v - l[i - 1] > 1);
+    mejor = { a, b, cortes: s.map((v) => [a[0] + u[0] * v, a[1] + u[1] * v]) };
   }
-  // lo mismo dibujado dos veces (pared del plano y pared editable): una sola cota
-  out.sort((p, q) => q.L - p.L); const fin = [];
-  for (const c of out) { const m = [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2], hz = Math.abs(c.b[0] - c.a[0]) > Math.abs(c.b[1] - c.a[1]);
-    if (!fin.some((f) => f.t === c.t && f.hz === hz && Math.abs(f.L - c.L) < Math.max(4, c.L * 0.06) && Math.hypot(f.m[0] - m[0], f.m[1] - m[1]) < 8)) fin.push({ ...c, m, hz }); }
-  return (D.cotas = fin);
+  PIEZAS.forEach(([c], i) => {
+    if (!["muro", "lamina"].includes(c) || CHICAS.has(i) || estadoPieza(i, S.piezas) === "quitado" || !piezaVisible(i, piso)) return;
+    if (!segmentos(i).some(([a, b]) => dist(a, b) < d)) return;
+    const l = segmentos(i).reduce((m, q) => { const L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); return L > m.L ? { L, q } : m; }, { L: 0, q: null });
+    if (l.q && l.L * M > 0.3) { d = Math.min(...segmentos(i).map(([a, b]) => dist(a, b))); mejor = { a: l.q[0], b: l.q[1], cortes: [] }; }
+  });
+  return mejor;
 }
-const flecha = (a, b, k) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], t = 4 * k, n = [-u[1] * t, u[0] * t];
-  return `M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] + n[0]} ${a[1] + n[1]}L${a[0] - n[0]} ${a[1] - n[1]}M${b[0] + n[0]} ${b[1] + n[1]}L${b[0] - n[0]} ${b[1] - n[1]}`; };
-const rotulo = (x, y, txt, k, cls, rot = 0) => { const fs = 11 * k, w = (txt.length * 0.6 + 0.7) * fs, h = 1.35 * fs;
-  return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${rot ? ` rotate(${rot})` : ""}"><rect class="${cls}" x="${(-w / 2).toFixed(1)}" y="${(-h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(fs * 0.3).toFixed(1)}"/><text class="${cls}" font-size="${fs.toFixed(2)}" text-anchor="middle" dominant-baseline="central">${txt}</text></g>`; };
-// k: unidades del mapa por pixel de pantalla (para que la letra siempre se lea igual sin importar el zoom)
-export function capaCotas(S, piso, k, medir = {}) {
-  let s = ""; const cajas = [];
-  const cabe = (x, y, w, h) => { if (cajas.some((c) => Math.abs(c[0] - x) < (c[2] + w) / 2 && Math.abs(c[1] - y) < (c[3] + h) / 2)) return false; cajas.push([x, y, w, h]); return true; };
-  if (medir.paredes !== false) for (const c of cotas(S, piso)) {
-    const txt = fmCota(c.L), px = c.L / k, ancho = (txt.length * 0.6 + 0.7) * 11; if (px < ancho + (c.t === "hueco" ? -6 : 0)) continue;
-    const lado = (c.t === "hueco" ? -1 : 1) * 11 * k, x = c.m[0] + (c.hz ? 0 : lado), y = c.m[1] + (c.hz ? lado : 0);
-    if (!cabe(x, y, (c.hz ? ancho : 15) * k, (c.hz ? 15 : ancho) * k)) continue;
-    s += rotulo(x, y, txt, k, c.t === "hueco" ? "cota hueco" : "cota", c.hz ? 0 : -90);
-  }
-  const L = medir.libre;
+// Una cota de plano: líneas de referencia desde lo medido, línea de cota con rayitas a 45° y el número encima.
+// lado: hacia dónde se separa (1 o -1 sobre la normal); sep: separación en pixeles; k: unidades del mapa por pixel
+function cota(a, b, k, lado = 1, sep = 20, txt = null) {
+  if (a[0] > b[0] + 0.01 || (Math.abs(a[0] - b[0]) <= 0.01 && a[1] < b[1])) { [a, b] = [b, a]; lado = -lado; }   // se lee de izquierda a derecha o de abajo hacia arriba
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [u[1] * lado, -u[0] * lado];
+  const P = (q, d, t = 0) => [q[0] + n[0] * d * k + u[0] * t * k, q[1] + n[1] * d * k + u[1] * t * k], f = (q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`, Ln = (p, q) => `M${f(p)}L${f(q)}`;
+  const raya = (q) => { const c = P(q, sep), t = 4 * k, v = [(u[0] + u[1]) * 0.707 * t, (u[1] - u[0]) * 0.707 * t]; return Ln([c[0] - v[0], c[1] - v[1]], [c[0] + v[0], c[1] + v[1]]); };
+  const num = txt ?? fmCota(L), cabe = L / k > num.length * 7 + 4, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c = P(m, sep), sube = (cabe ? 8 : 20) * k;   // si no cabe entre las rayitas, el número va más arriba
+  const t = [c[0] + u[1] * sube, c[1] - u[0] * sube], g = (Math.atan2(u[1], u[0]) * 180) / Math.PI;
+  return `<path class="ref" stroke-width="${0.8 * k}" d="${Ln(P(a, 3), P(a, sep + 5))}${Ln(P(b, 3), P(b, sep + 5))}"/><path class="linea" stroke-width="${1.2 * k}" d="${Ln(P(a, sep, -4), P(b, sep, 4))}"/><path class="linea" stroke-width="${2 * k}" d="${raya(a)}${raya(b)}"/>
+    <text font-size="${12 * k}" stroke-width="${3.5 * k}" text-anchor="middle" dominant-baseline="central" transform="translate(${f(t)}) rotate(${g.toFixed(1)})">${num}</text>`;
+}
+// k: unidades del mapa por pixel de pantalla; v: lo que se ve del mapa { x0, y0, x1, y1 }, para poner la cota del lado que se alcanza a ver
+export function capaCotas(m, k, v) {
+  let s = ""; const L = m.libre, R = m.regla, W = m.pared, aire = 40 * k;
   if (L) {
-    if (L.w != null) s += `<path class="cota-linea" stroke-width="${2 * k}" d="${flecha([L.x0, L.y], [L.x1, L.y], k)}"/>`;
-    if (L.h != null) s += `<path class="cota-linea" stroke-width="${2 * k}" d="${flecha([L.x, L.y0], [L.x, L.y1], k)}"/>`;
-    if (L.w != null) s += rotulo((L.x0 + L.x1) / 2, L.y - 12 * k, fmCota(L.w) + " m", k * 1.15, "cota libre");
-    if (L.h != null) { const arriba = L.y - L.y0 > L.y1 - L.y; s += rotulo(L.x + 13 * k, arriba ? (L.y0 + L.y) / 2 : (L.y + L.y1) / 2, fmCota(L.h) + " m", k * 1.15, "cota libre", -90); }
+    const x0 = L.x0 ?? L.x, x1 = L.x1 ?? L.x, y0 = L.y0 ?? L.y, y1 = L.y1 ?? L.y;
+    if (L.w != null && L.h != null) s += `<rect class="cuarto" x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}"/>`;
+    if (L.w != null) { const y = y0 - aire > v.y0 ? [y0, 1] : y1 + aire < v.y1 ? [y1, -1] : [L.y, 1]; s += cota([x0, y[0]], [x1, y[0]], k, y[1], y[0] === L.y ? 0 : 20); }
+    if (L.h != null) { const x = x0 - aire > v.x0 ? [x0, 1] : x1 + aire < v.x1 ? [x1, -1] : [L.x, 1]; s += cota([x[0], y1], [x[0], y0], k, x[1], x[0] === L.x ? 0 : 20); }
   }
-  const R = medir.regla;
-  if (R?.a) { s += `<circle class="cota-punto" cx="${R.a[0]}" cy="${R.a[1]}" r="${5 * k}"/>`;
-    if (R.b) s += `<path class="cota-linea" stroke-width="${2 * k}" d="${flecha(R.a, R.b, k)}"/><circle class="cota-punto" cx="${R.b[0]}" cy="${R.b[1]}" r="${5 * k}"/>` + rotulo((R.a[0] + R.b[0]) / 2, (R.a[1] + R.b[1]) / 2 - 13 * k, fmCota(Math.hypot(R.b[0] - R.a[0], R.b[1] - R.a[1])) + " m", k * 1.15, "cota libre"); }
+  if (W) {
+    const hz = Math.abs(W.b[0] - W.a[0]) >= Math.abs(W.b[1] - W.a[1]), total = W.cortes.length > 2, hondo = (total ? 72 : 40) * k;
+    let [a, b] = [W.a, W.b]; if (hz ? a[0] > b[0] : a[1] < b[1]) [a, b] = [b, a];
+    const lado = (hz ? Math.min(a[1], b[1]) - hondo > v.y0 : Math.min(a[0], b[0]) - hondo > v.x0) ? 1 : -1;
+    s += `<path class="tocada" stroke-width="${5 * k}" d="M${W.a}L${W.b}"/>`;
+    if (total) { let c = W.cortes; if ((hz ? c[0][0] > c.at(-1)[0] : c[0][1] < c.at(-1)[1])) c = [...c].reverse(); for (let i = 1; i < c.length; i++) s += cota(c[i - 1], c[i], k, lado, 20); }
+    s += cota(a, b, k, lado, total ? 52 : 20);
+  }
+  if (R?.a) s += (R.b ? cota(R.a, R.b, k, 1, 0) : "") + [R.a, R.b].filter(Boolean).map((q) => `<circle cx="${q[0]}" cy="${q[1]}" r="${4 * k}"/>`).join("");
   return `<svg class="capa-cotas" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
 }
+export const textoPared = (w) => `${fmCota(Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]))} m de largo`;
 export const textoLibre = (L) => L.w != null && L.h != null ? `${fmCota(L.w)} × ${fmCota(L.h)} m · ${(L.w * L.h * M * M).toFixed(1)} m²` : L.w != null ? `${fmCota(L.w)} m de ancho` : L.h != null ? `${fmCota(L.h)} m de largo` : "Aquí no hay paredes cerca";

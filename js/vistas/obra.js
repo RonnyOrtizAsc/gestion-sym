@@ -11,16 +11,16 @@ import { lugarEn, lugarDe, nombreArea, areaEn } from "./lugares.js";
 import * as planDia from "./dashboard.js";
 import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
-import { capaCotas, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
+import { capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
-const ESCENA = "./escena3d.js?v=198";
+const ESCENA = "./escena3d.js?v=199";
 
 const ZOOMS = [1, 1.6, 2.4, 3.4, 5, 8];
 let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") || "2d"; } catch (e) {}
 let sinGenteGuardado = false; try { sinGenteGuardado = localStorage.getItem("sym-sin-gente") === "1"; } catch (e) {}
-let medidasGuardado = true, pisoGuardado = "arriba"; try { medidasGuardado = localStorage.getItem("sym-medidas") !== "0"; pisoGuardado = localStorage.getItem("sym-piso") === "abajo" ? "abajo" : "arriba"; } catch (e) {}
-const ui = { medidas: medidasGuardado, piso: pisoGuardado, medir: null, libre: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
+let pisoGuardado = "arriba"; try { pisoGuardado = localStorage.getItem("sym-piso") === "abajo" ? "abajo" : "arriba"; } catch (e) {}
+const ui = { piso: pisoGuardado, medir: null, libre: null, pared: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
   vista: vistaGuardada, sinGente: sinGenteGuardado, zoom: 1, sel: null, areaSel: null, moviendo: false,
   editar: false, elSel: null, nuevo: null, borrar: false,
   prestar: null, verPrestamos: false, perdida: null,
@@ -38,6 +38,7 @@ export function marcarAlInstante(id, sale, alm) {
 let ultimas = {};
 let dibujo = { clave: "", svg: "" };
 const ICONO = {
+  regla: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></svg>`,
   ojo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
   ojoNo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.8 0 3.4-.5 4.8-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`,
   comida: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 21V3c-2 1-3 4-3 7h3"/></svg>`,
@@ -401,10 +402,9 @@ export function render(V, { hacer, redibujar }) {
   // Solo en 2D: qué planta se ve, las medidas fijas y la regla
   const BARRA_PLANO = `<div class="barra-plano">
       <div class="seg mini flot-vista" role="group" aria-label="Planta"><button data-piso="arriba" aria-pressed="${ui.piso === "arriba"}">Arriba</button><button data-piso="abajo" aria-pressed="${ui.piso === "abajo"}">Abajo</button></div>
-      <div class="flot-grupo"><button class="flot-btn ${ui.medidas ? "on" : ""}" id="verMedidas" aria-pressed="${ui.medidas}">Medidas</button>
-      <button class="flot-btn ${ui.medir ? "on" : ""}" id="usarRegla" aria-pressed="${!!ui.medir}">Medir</button></div>
-    </div>${ui.medir ? `<div class="pista medir"><div class="seg mini" role="group" aria-label="Qué medir"><button data-medir="cuarto" aria-pressed="${ui.medir === "cuarto"}">Un cuarto</button><button data-medir="puntos" aria-pressed="${ui.medir === "puntos"}">De punto a punto</button></div>
-      <p>${ui.medir === "cuarto" ? (ui.libre ? `<b>${textoLibre(ui.libre)}</b>` : "Toca adentro del cuarto: mide de pared a pared.")
+      <div class="flot-grupo"><button class="flot-btn ${ui.medir ? "on" : ""}" id="usarRegla" aria-pressed="${!!ui.medir}">${ICONO.regla}Medir</button></div>
+    </div>${ui.medir ? `<div class="pista medir"><div class="seg mini" role="group" aria-label="Qué medir"><button data-medir="cuarto" aria-pressed="${ui.medir === "cuarto"}">Cuarto o pared</button><button data-medir="puntos" aria-pressed="${ui.medir === "puntos"}">De punto a punto</button></div>
+      <p>${ui.medir === "cuarto" ? (ui.pared ? `<b>${textoPared(ui.pared)}</b>` : ui.libre ? `<b>${textoLibre(ui.libre)}</b>` : "Toca adentro de un cuarto, o toca una pared.")
         : ui.regla?.b ? `<b>${fmCota(Math.hypot(ui.regla.b[0] - ui.regla.a[0], ui.regla.b[1] - ui.regla.a[1]))} m</b>` : ui.regla?.a ? "Ahora toca hasta dónde." : "Toca desde dónde quieres medir."}</p></div>` : ""}`;
   const HERR = ui.editar ? `<div class="herr-barra" role="toolbar" aria-label="Herramientas">
       <div class="herr-fila">${HERRAMIENTAS.map(([k, ico, txt]) => `<button class="herr ${ui.herr === k ? "on" : ""}" data-herr="${k}" aria-pressed="${ui.herr === k}"><b aria-hidden="true">${ico}</b>${txt}</button>`).join("")}</div>
@@ -580,13 +580,13 @@ export function render(V, { hacer, redibujar }) {
     }).catch(() => { const c = V.querySelector("#escena"); if (c) c.innerHTML = `<p class="cargando">No se pudo abrir el 3D en este celular. Usa la vista 2D.</p>`; });
   } else {
     const mapa = V.querySelector("#mapaScroll");
-    // Medidas: se dibujan según lo acercado que esté el mapa, para que la letra siempre se lea igual
-    if (ui.medidas || ui.medir) { const mp = V.querySelector(".mapa"); let antes = 0;
-      const poner = () => { const an = mp.getBoundingClientRect().width; if (!an || Math.abs(an - antes) < 2 || mp.style.transform) return; antes = an;
-        mp.querySelector(".capa-cotas")?.remove();
-        mp.querySelector(".mundo")?.insertAdjacentHTML("afterend", capaCotas(S, piso, ANCHO / an, { paredes: ui.medidas, libre: ui.medir === "cuarto" ? ui.libre : null, regla: ui.medir === "puntos" ? ui.regla : null })); };
-      poner(); new ResizeObserver(poner).observe(mp); }   // al girar el celular o cambiar la ventana se acomodan (el observador muere con el mapa)
     if (scroll) { mapa.scrollLeft = scroll[0]; mapa.scrollTop = scroll[1]; }
+    // Cotas de lo que se tocó: se dibujan según lo acercado que esté el mapa, para que el número siempre se lea igual
+    if (ui.medir && (ui.libre || ui.pared || ui.regla)) { const mp = V.querySelector(".mapa"); let antes = 0;
+      const poner = () => { const r = mp.getBoundingClientRect(), c = mapa.getBoundingClientRect(), an = r.width; if (!an || Math.abs(an - antes) < 2 || mp.style.transform) return; antes = an;
+        const k = ANCHO / an; mp.querySelector(".capa-cotas")?.remove();
+        mp.querySelector(".mundo")?.insertAdjacentHTML("afterend", capaCotas({ libre: ui.libre, pared: ui.pared, regla: ui.regla }, k, { x0: (c.left - r.left) * k, y0: (c.top - r.top) * k, x1: (c.right - r.left) * k, y1: (c.bottom - r.top) * k })); };
+      poner(); new ResizeObserver(poner).observe(mp); }   // al girar el celular o cambiar la ventana se acomodan (el observador muere con el mapa)
     // Animación: cada persona camina desde donde estaba hasta su nuevo lugar
     requestAnimationFrame(() => V.querySelectorAll(".tok").forEach((t) => {
       const [x, y] = t.dataset.to.split(",").map(Number); t.style.left = x + "%"; t.style.top = y + "%"; ultimas[t.dataset.w] = [x, y];
@@ -689,7 +689,7 @@ export function render(V, { hacer, redibujar }) {
     const pct = (e) => { const r = cap.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100]; };
     if (cap && cap.classList.contains("medir")) cap.onclick = (e) => {
       const [px, py] = pct(e), x = (px / 100) * ANCHO, y = (py / 100) * ALTO;
-      if (ui.medir === "cuarto") ui.libre = libre(S, piso, x, y);
+      if (ui.medir === "cuarto") { ui.pared = paredEn(S, piso, x, y, 9 * ANCHO / cap.getBoundingClientRect().width); ui.libre = ui.pared ? null : libre(S, piso, x, y); }
       else { const q = pegar(x, y, 12 * ANCHO / cap.getBoundingClientRect().width, puntasDibujadas()); ui.regla = ui.regla?.a && !ui.regla.b ? { a: ui.regla.a, b: enderezar(ui.regla.a, q) } : { a: q }; }
       redibujar(); };
     else if (cap && ui.nuevo?.tipo === "muro") {
@@ -971,15 +971,14 @@ export function render(V, { hacer, redibujar }) {
     (h) => `${h.t === "puerta" ? "Puerta" : "Ventana"}: ${h.e ? EST_HUECO[h.e] : "ya está"}`)));
   $$("[data-hueco-tipo]").forEach((b) => (b.onclick = () => cambiarHueco((h) => (h.t === "puerta" ? { ...h, t: "ventana", d: h.d > 2 ? h.d + 0.9 : 1, h: 1 } : { ...h, t: "puerta", d: h.d > 2 ? Math.max(0, h.d - 0.9) : 0, h: 2.1 }), (h) => (h.t === "puerta" ? "Ahora es puerta" : "Ahora es ventana"))));
 
-  $$("[data-herr]").forEach((b) => (b.onclick = () => { ui.medir = null; ui.herr = b.dataset.herr; ui.inicio = null; ui.elSel = null; ui.areaSel = null; ui.pz = null; ui.borrar = false; ui.hueco = null; ui.agregar = false; redibujar(); }));
+  $$("[data-herr]").forEach((b) => (b.onclick = () => { ui.medir = ui.libre = ui.pared = ui.regla = null; ui.herr = b.dataset.herr; ui.inicio = null; ui.elSel = null; ui.areaSel = null; ui.pz = null; ui.borrar = false; ui.hueco = null; ui.agregar = false; redibujar(); }));
   $$("[data-grosor]").forEach((b) => (b.onclick = () => { ui.grosor[ui.herr] = +b.dataset.grosor; redibujar(); }));
   function cerrarTodo() { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; }
   const cerrar = () => { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; redibujar(); };
   $$("[data-sotano]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.vista = "3d"; ui.irSotano = true; redibujar(); }));
-  $$("[data-piso]").forEach((b) => (b.onclick = () => { ui.piso = b.dataset.piso; ui.libre = ui.regla = null; ui.elSel = null; ui.pz = null; try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} redibujar(); }));
-  $$("#verMedidas").forEach((b) => (b.onclick = () => { ui.medidas = !ui.medidas; try { localStorage.setItem("sym-medidas", ui.medidas ? "1" : "0"); } catch (e) {} redibujar(); }));
-  $$("#usarRegla").forEach((b) => (b.onclick = () => { ui.medir = ui.medir ? null : "cuarto"; ui.herr = "mano"; ui.inicio = null; ui.libre = ui.regla = null; ui.nuevo = null; redibujar(); }));
-  $$("[data-medir]").forEach((b) => (b.onclick = () => { ui.medir = b.dataset.medir; ui.libre = ui.regla = null; redibujar(); }));
+  $$("[data-piso]").forEach((b) => (b.onclick = () => { ui.piso = b.dataset.piso; ui.libre = ui.pared = ui.regla = null; ui.elSel = null; ui.pz = null; try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} redibujar(); }));
+  $$("#usarRegla").forEach((b) => (b.onclick = () => { ui.medir = ui.medir ? null : "cuarto"; ui.herr = "mano"; ui.inicio = null; ui.libre = ui.pared = ui.regla = null; ui.nuevo = null; redibujar(); }));
+  $$("[data-medir]").forEach((b) => (b.onclick = () => { ui.medir = b.dataset.medir; ui.libre = ui.pared = ui.regla = null; redibujar(); }));
   $$("[data-vista]").forEach((b) => (b.onclick = () => { ui.vista = b.dataset.vista; try { localStorage.setItem("sym-vista", ui.vista); } catch (e) {} redibujar(); }));
   $$("[data-w]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); if (b.dataset.solto) return; tocarPersona(b.dataset.w); }));
   $$("[data-cerrar]").forEach((b) => (b.onclick = cerrar));
