@@ -600,3 +600,19 @@ nav.tabs a{font-size:11px;min-width:0;white-space:nowrap}
 @keyframes guardando{50%{opacity:.55}}
 nav.tabs a[hidden]{display:none}
 .avisos-fila{margin-top:14px;border:1px solid var(--line);border-radius:14px}
+
+/* Plano 2D: planta que se ve, medidas y regla */
+.barra-plano{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}
+.barra-plano .flot-btn{box-shadow:none;height:40px;font-size:13px}
+.barra-plano .flot-vista{box-shadow:none;flex:0 0 auto;min-width:144px}
+.barra-plano .flot-vista button{min-width:68px}
+.pista.medir{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pista.medir .seg.mini{flex:none}
+.pista.medir p{margin:0;font-variant-numeric:tabular-nums}
+.captura.medir{touch-action:pan-x pan-y;background:none;z-index:8}
+.capa-cotas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.capa-cotas rect.cota{fill:#fffffff0;stroke:#1d212540;stroke-width:.4}
+.capa-cotas text.cota{font-family:var(--f-ui);font-weight:700;fill:#1d2125;font-variant-numeric:tabular-nums}
+.capa-cotas rect.hueco{fill:#e9eef0f5}.capa-cotas text.hueco{fill:#4a5a63}
+.capa-cotas rect.libre{fill:#1d2125;stroke:none}.capa-cotas text.libre{fill:#fff}
+.capa-cotas .cota-linea{stroke:#1d2125;fill:none}.capa-cotas .cota-punto{fill:#1d2125}

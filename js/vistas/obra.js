@@ -11,14 +11,17 @@ import { lugarEn, lugarDe, nombreArea, areaEn } from "./lugares.js";
 import * as planDia from "./dashboard.js";
 import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
+import { capaCotas, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
-const ESCENA = "./escena3d.js?v=197";
+const ESCENA = "./escena3d.js?v=198";
 
-const ZOOMS = [1, 1.6, 2.4, 3.4];
+const ZOOMS = [1, 1.6, 2.4, 3.4, 5, 8];
 let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") || "2d"; } catch (e) {}
 let sinGenteGuardado = false; try { sinGenteGuardado = localStorage.getItem("sym-sin-gente") === "1"; } catch (e) {}
-const ui = { vista: vistaGuardada, sinGente: sinGenteGuardado, zoom: 1, sel: null, areaSel: null, moviendo: false,
+let medidasGuardado = true, pisoGuardado = "arriba"; try { medidasGuardado = localStorage.getItem("sym-medidas") !== "0"; pisoGuardado = localStorage.getItem("sym-piso") === "abajo" ? "abajo" : "arriba"; } catch (e) {}
+const ui = { medidas: medidasGuardado, piso: pisoGuardado, medir: null, libre: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
+  vista: vistaGuardada, sinGente: sinGenteGuardado, zoom: 1, sel: null, areaSel: null, moviendo: false,
   editar: false, elSel: null, nuevo: null, borrar: false,
   prestar: null, verPrestamos: false, perdida: null,
   pz: null,
@@ -357,9 +360,10 @@ export function render(V, { hacer, redibujar }) {
   const prop = ANCHO / ALTO;
   const receso = !!ui.modo && !ui.editar, alm = ui.modo === "almuerzo";   // el modo rápido solo cambia lo que hace tocar a una PERSONA; lo demás del mapa sigue igual
   const nRec = enReceso().filter((r) => !esAlmuerzo(r)).length, nAlm = enReceso().filter(esAlmuerzo).length;
-  const clave = JSON.stringify([S.areas.map((a) => [a.id, a.x, a.y, a.w, a.h, a.tipo, a.nombre, a.es_receso, a.uso_actual, a.estado]),
-    S.elementos.map((e) => [e.id, e.x, e.y, e.w, e.h, e.tipo, e.estado, e.forma, e.alto, e.grueso, e.trazo, e.material, e.huecos, e.pendiente]), S.piezas]);
-  if (dibujo.clave !== clave) dibujo = { clave, svg: dibujarObra(S.areas, S.elementos, S.piezas) };
+  const piso = ui.vista === "3d" ? null : ui.piso, visibles = S.elementos.filter((e) => elementoVisible(e, piso));   // el 3D lleva siempre las dos plantas
+  const clave = JSON.stringify([piso, S.areas.map((a) => [a.id, a.x, a.y, a.w, a.h, a.tipo, a.nombre, a.es_receso, a.uso_actual, a.estado]),
+    S.elementos.map((e) => [e.id, e.x, e.y, e.w, e.h, e.tipo, e.estado, e.forma, e.alto, e.grueso, e.trazo, e.material, e.huecos, e.pendiente, e.piso]), S.piezas]);
+  if (dibujo.clave !== clave) dibujo = { clave, svg: piso ? vistaPiso(S, piso) : dibujarObra(S.areas, S.elementos, S.piezas) };
   const elSel = ui.elSel ? S.elementos.find((e) => e.id === ui.elSel) : null;
   const zr = S.areas.find((a) => a.es_receso);
   if (receso) ui.sel = null;
@@ -394,6 +398,14 @@ export function render(V, { hacer, redibujar }) {
       <div class="flot-grupo">${ui.editar ? "" : `<button class="flot-btn icono ${ui.sinGente ? "on" : ""}" id="verGente" aria-pressed="${ui.sinGente}" aria-label="${ui.sinGente ? "Mostrar a los trabajadores" : "Ocultar a los trabajadores y ver solo el plano"}" title="${ui.sinGente ? "Mostrar trabajadores" : "Solo el plano"}">${ui.sinGente ? ICONO.ojoNo : ICONO.ojo}</button>`}
       <div class="seg mini flot-vista" role="group" aria-label="Vista"><button data-vista="2d" aria-pressed="${!es3d}">2D</button><button data-vista="3d" aria-pressed="${es3d}">3D</button></div></div>
     </div>`;
+  // Solo en 2D: qué planta se ve, las medidas fijas y la regla
+  const BARRA_PLANO = `<div class="barra-plano">
+      <div class="seg mini flot-vista" role="group" aria-label="Planta"><button data-piso="arriba" aria-pressed="${ui.piso === "arriba"}">Arriba</button><button data-piso="abajo" aria-pressed="${ui.piso === "abajo"}">Abajo</button></div>
+      <div class="flot-grupo"><button class="flot-btn ${ui.medidas ? "on" : ""}" id="verMedidas" aria-pressed="${ui.medidas}">Medidas</button>
+      <button class="flot-btn ${ui.medir ? "on" : ""}" id="usarRegla" aria-pressed="${!!ui.medir}">Medir</button></div>
+    </div>${ui.medir ? `<div class="pista medir"><div class="seg mini" role="group" aria-label="Qué medir"><button data-medir="cuarto" aria-pressed="${ui.medir === "cuarto"}">Un cuarto</button><button data-medir="puntos" aria-pressed="${ui.medir === "puntos"}">De punto a punto</button></div>
+      <p>${ui.medir === "cuarto" ? (ui.libre ? `<b>${textoLibre(ui.libre)}</b>` : "Toca adentro del cuarto: mide de pared a pared.")
+        : ui.regla?.b ? `<b>${fmCota(Math.hypot(ui.regla.b[0] - ui.regla.a[0], ui.regla.b[1] - ui.regla.a[1]))} m</b>` : ui.regla?.a ? "Ahora toca hasta dónde." : "Toca desde dónde quieres medir."}</p></div>` : ""}`;
   const HERR = ui.editar ? `<div class="herr-barra" role="toolbar" aria-label="Herramientas">
       <div class="herr-fila">${HERRAMIENTAS.map(([k, ico, txt]) => `<button class="herr ${ui.herr === k ? "on" : ""}" data-herr="${k}" aria-pressed="${ui.herr === k}"><b aria-hidden="true">${ico}</b>${txt}</button>`).join("")}</div>
       ${GROSORES[ui.herr] ? `<div class="grosores"><span>Grosor</span>${GROSORES[ui.herr].map(([g, t]) => `<button class="chip ${ui.grosor[ui.herr] === g ? "" : ""}" data-grosor="${g}" aria-pressed="${ui.grosor[ui.herr] === g}"><i style="height:${Math.max(2, Math.min(14, g * 12))}px"></i>${t}</button>`).join("")}</div>` : ""}
@@ -412,11 +424,12 @@ export function render(V, { hacer, redibujar }) {
     : ui.editar ? `<p class="pista mover">${PISTA_HERR[ui.herr]}</p>`
     : ""}
   ${BARRA_MAPA}
+  ${es3d ? "" : BARRA_PLANO}
   ${HERR}
   <div class="mapa-caja">
   ${es3d ? `<div class="escena" id="escena"><p class="cargando">Levantando la obra en 3D…</p></div>`
   : `<div class="mapa-scroll ${ui.zoom > 1 ? "acercado" : ""}" id="mapaScroll">
-    <div class="mapa z${ZOOMS.indexOf(ui.zoom)} ${ui.moviendo ? "moviendo" : ""} ${receso ? "en-receso" : ""} ${ui.editar ? "editando" : ""}" style="width:${ui.zoom * 100}%;aspect-ratio:${prop}">
+    <div class="mapa z${Math.min(3, ZOOMS.indexOf(ui.zoom))} ${ui.moviendo ? "moviendo" : ""} ${receso ? "en-receso" : ""} ${ui.editar ? "editando" : ""}" style="width:${ui.zoom * 100}%;aspect-ratio:${prop}">
       ${dibujo.svg}
       ${S.areas.map((a) => { const n = conArea.filter((x) => x.area_id === a.id).length;
         const nombre = a.es_receso ? a.uso_actual || "Zona de receso" : a.nombre;
@@ -424,15 +437,15 @@ export function render(V, { hacer, redibujar }) {
           style="left:${a.x}%;top:${a.y}%;width:${a.w}%;height:${a.h}%" aria-label="${esc(nombre)}, ${n} asignados"></button>`; }).join("")}
       <div class="sotano-2d" style="left:${(929 / 1388) * 100}%;top:${(711 / 1520) * 100}%;width:${(328 / 1388) * 100}%;height:${(194 / 1520) * 100}%" ><button data-sotano aria-label="Entrar al sótano 1 en 3D">Sótano 1 (bodega, abajo) · entrar ›</button></div>
       ${ui.sinGente || ui.editar ? "" : tokens.map(([p, x, y]) => token(p, x, y)).join("")}
-      ${ui.editar && !ui.nuevo ? capaPiezas(S.piezas, ui.pz?.grupo) : ""}
-      ${ui.editar ? S.elementos.map((e) => `<button class="el-btn ${e.trazo ? "pared" : ""} ${e.tipo === "techo" ? "techo" : ""} ${e.tipo === "hoyo" ? "hoyo" : ""} ${ui.elSel === e.id ? "sel" : ""}" data-el="${e.id}" style="left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%${e.trazo ? "" : ";" + recorte(e)}" aria-label="${esc(e.nombre || TIPOS_ELEMENTO[e.tipo])}"></button>`).join("") : ""}
+      ${ui.editar && !ui.nuevo ? capaPiezas(piezasDePiso(S.piezas, piso), ui.pz?.grupo) : ""}
+      ${ui.editar ? visibles.map((e) => `<button class="el-btn ${e.trazo ? "pared" : ""} ${e.tipo === "techo" ? "techo" : ""} ${e.tipo === "hoyo" ? "hoyo" : ""} ${ui.elSel === e.id ? "sel" : ""}" data-el="${e.id}" style="left:${e.x}%;top:${e.y}%;width:${e.w}%;height:${e.h}%${e.trazo ? "" : ";" + recorte(e)}" aria-label="${esc(e.nombre || TIPOS_ELEMENTO[e.tipo])}"></button>`).join("") : ""}
       ${(() => { const A = asasActuales(); if (!A) return ""; if (A.f) return capaFigura(A.pts); const [a, b] = A.puntas, P = (q) => `left:${(q[0] / ANCHO) * 100}%;top:${(q[1] / ALTO) * 100}%`;
         const L = fmtM(Math.hypot(b[0] - a[0], b[1] - a[1]) * METROS_POR_UNIDAD);
         return `<svg class="capa-edicion" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none"><path id="previa" d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}"/></svg>
           <span class="medida" style="left:${((a[0] + b[0]) / 2 / ANCHO) * 100}%;top:${((a[1] + b[1]) / 2 / ALTO) * 100}%">${L}</span>
           <span class="asa" data-asa="0" style="${P(a)}" aria-label="Arrastra para alargar"></span><span class="asa" data-asa="1" style="${P(b)}" aria-label="Arrastra para alargar"></span>`; })()}
       ${ui.nuevo?.p1 ? `<span class="punto" style="left:${ui.nuevo.p1[0]}%;top:${ui.nuevo.p1[1]}%"></span>` : ""}
-      ${ui.nuevo?.tipo || ui.punta || ui.hueco || (ui.moviendo && ui.sel) || (ui.editar && DIBUJA.has(ui.herr)) ? `<div class="captura ${ui.moviendo ? "mover" : ""} ${ui.editar && DIBUJA.has(ui.herr) ? "dibujar " + ui.herr : ""}" id="captura"></div>` : ""}
+      ${ui.medir && !ui.nuevo && !ui.moviendo ? `<div class="captura medir" id="captura"></div>` : ui.nuevo?.tipo || ui.punta || ui.hueco || (ui.moviendo && ui.sel) || (ui.editar && DIBUJA.has(ui.herr)) ? `<div class="captura ${ui.moviendo ? "mover" : ""} ${ui.editar && DIBUJA.has(ui.herr) ? "dibujar " + ui.herr : ""}" id="captura"></div>` : ""}
     </div>
   </div>`}
   ${FLOTANTES}</div>
@@ -461,12 +474,14 @@ export function render(V, { hacer, redibujar }) {
     }
     ui.sel = id; ui.areaSel = null; ui.moviendo = false; redibujar();
   };
-  const puntasDibujadas = () => S.elementos.filter((e) => e.trazo).flatMap((e) => puntas(e.trazo));
+  // lo que se agrega donde hay dos plantas queda en la que se está viendo (en 3D, en la de arriba)
+  const conPiso = (datos, x, y) => (plantaEn(x, y) ? { ...datos, piso: datos.piso || piso || "arriba" } : datos);
+  const puntasDibujadas = () => visibles.filter((e) => e.trazo).flatMap((e) => puntas(e.trazo));
   const tocarPunto = (px, py) => {   // al dibujar un elemento nuevo: dos esquinas
     if (ui.hueco) {   // puerta o ventana: se pone donde se tocó la pared
       const e = S.elementos.find((q) => q.id === ui.elSel); if (!e) { ui.hueco = null; return false; }
       const { p, d } = sobrePared(e, (px / 100) * ANCHO, (py / 100) * ALTO); if (d > 25) return true;
-      const t = ui.hueco.t, huecos = [...(e.huecos || []), { t, c: [+p[0].toFixed(1), +p[1].toFixed(1)], w: ANCHO_HUECO[t] }];
+      const t = ui.hueco.t, huecos = [...(e.huecos || []), { t, c: [+p[0].toFixed(1), +p[1].toFixed(1)], w: ANCHO_HUECO[t], ...(e.material === "caseta" && piso === "arriba" && plantaEn(p[0] + (p[0] < 764 ? 4 : -4), p[1] + (p[1] < 813 ? 4 : -4)) === PLANTAS[0] ? (t === "puerta" ? { d: 2.96, h: 2.1 } : { d: 3.67, h: 1.28 }) : {}) }];
       e.huecos = huecos; ui.hueco = null; redibujar();
       hacer(async () => { await editarElemento(e.id, { huecos }); return `${t === "puerta" ? "Puerta" : "Ventana"} agregada`; });
       return true;
@@ -495,7 +510,7 @@ export function render(V, { hacer, redibujar }) {
     }
     const el = { tipo, estado: "falta", x: +Math.min(x1, px).toFixed(2), y: +Math.min(y1, py).toFixed(2), w: +Math.max(0.6, Math.abs(px - x1)).toFixed(2), h: +Math.max(0.6, Math.abs(py - y1)).toFixed(2) };
     ui.nuevo = null;
-    hacer(async () => { const n = await agregarElemento(el); ui.elSel = n.id; ui.areaSel = null; return `${TIPOS_ELEMENTO[tipo]} agregado al plano`; });
+    hacer(async () => { const n = await agregarElemento(conPiso(el, (el.x + el.w / 2) / 100 * ANCHO, (el.y + el.h / 2) / 100 * ALTO)); ui.elSel = n.id; ui.areaSel = null; return `${TIPOS_ELEMENTO[tipo]} agregado al plano`; });
     return true;
   };
   const tocarPieza = (i, parte = null) => { const grupo = grupoDe(i);
@@ -565,6 +580,12 @@ export function render(V, { hacer, redibujar }) {
     }).catch(() => { const c = V.querySelector("#escena"); if (c) c.innerHTML = `<p class="cargando">No se pudo abrir el 3D en este celular. Usa la vista 2D.</p>`; });
   } else {
     const mapa = V.querySelector("#mapaScroll");
+    // Medidas: se dibujan según lo acercado que esté el mapa, para que la letra siempre se lea igual
+    if (ui.medidas || ui.medir) { const mp = V.querySelector(".mapa"); let antes = 0;
+      const poner = () => { const an = mp.getBoundingClientRect().width; if (!an || Math.abs(an - antes) < 2 || mp.style.transform) return; antes = an;
+        mp.querySelector(".capa-cotas")?.remove();
+        mp.querySelector(".mundo")?.insertAdjacentHTML("afterend", capaCotas(S, piso, ANCHO / an, { paredes: ui.medidas, libre: ui.medir === "cuarto" ? ui.libre : null, regla: ui.medir === "puntos" ? ui.regla : null })); };
+      poner(); new ResizeObserver(poner).observe(mp); }   // al girar el celular o cambiar la ventana se acomodan (el observador muere con el mapa)
     if (scroll) { mapa.scrollLeft = scroll[0]; mapa.scrollTop = scroll[1]; }
     // Animación: cada persona camina desde donde estaba hasta su nuevo lugar
     requestAnimationFrame(() => V.querySelectorAll(".tok").forEach((t) => {
@@ -651,7 +672,7 @@ export function render(V, { hacer, redibujar }) {
         // si en ese punto hay algo agregado (columna, zanja, pared dibujada), eso va primero que el plano
         const r = mapaEl.getBoundingClientRect(), X = ((e.clientX - r.left) / r.width) * ANCHO, Y = ((e.clientY - r.top) / r.height) * ALTO;
         const tol = 14 / (r.width / ANCHO);   // ~14 px de margen en la pantalla
-        const propio = S.elementos.find((q) => !q.trazo && q.tipo !== "techo" && cercaDe(esquinas(q), X, Y, tol)) || S.elementos.find((q) => q.trazo && distPared(X, Y, q) < tol);
+        const propio = visibles.find((q) => !q.trazo && q.tipo !== "techo" && cercaDe(esquinas(q), X, Y, tol)) || visibles.find((q) => q.trazo && distPared(X, Y, q) < tol);
         if (propio) return tocarElemento(propio.id);
         tocarPieza(+el.dataset.pz); });
       // al pasar el mouse se resalta la pieza completa (toda la pared, todas las gradas…)
@@ -666,7 +687,12 @@ export function render(V, { hacer, redibujar }) {
     });
     const cap = V.querySelector("#captura");
     const pct = (e) => { const r = cap.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100]; };
-    if (cap && ui.nuevo?.tipo === "muro") {
+    if (cap && cap.classList.contains("medir")) cap.onclick = (e) => {
+      const [px, py] = pct(e), x = (px / 100) * ANCHO, y = (py / 100) * ALTO;
+      if (ui.medir === "cuarto") ui.libre = libre(S, piso, x, y);
+      else { const q = pegar(x, y, 12 * ANCHO / cap.getBoundingClientRect().width, puntasDibujadas()); ui.regla = ui.regla?.a && !ui.regla.b ? { a: ui.regla.a, b: enderezar(ui.regla.a, q) } : { a: q }; }
+      redibujar(); };
+    else if (cap && ui.nuevo?.tipo === "muro") {
       // Pared: toca y toca, o arrastra de punta a punta. Mientras tanto se ve la línea (pegada y enderezada) con su medida.
       cap.innerHTML = `<svg class="capa-edicion" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none"><path class="previa-nueva" d=""/></svg><span class="punto iman" hidden></span><div class="tip" hidden></div>`;
       const linea = cap.querySelector("path"), iman = cap.querySelector(".iman"), tip = cap.querySelector(".tip");
@@ -710,7 +736,8 @@ export function render(V, { hacer, redibujar }) {
   // Guarda una pared de a → b. Si hay otras en la misma línea que la tocan o se enciman, quedan como una sola pared.
   // base = pared que se está cambiando (o null si es nueva, con sus datos en "nueva").
   function guardarPared(base, a, b, nueva = {}, antes = null, elegirla = true) {
-    const otras = S.elementos.filter((q) => q.trazo && q !== base && q.material !== "caseta");
+    nueva = conPiso(nueva, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); const suPiso = base ? pisoDe(base) : nueva.piso || null;
+    const otras = S.elementos.filter((q) => q.trazo && q !== base && q.material !== "caseta" && (pisoDe(q) || null) === suPiso);   // nunca se une con una de la otra planta
     const r = enLinea(a, b, otras), quien = base || r.juntas[0] || null, sobran = r.juntas.filter((q) => q !== quien);
     const huecos = [...(quien?.huecos || []), ...sobran.flatMap((q) => q.huecos || [])];
     const cambios = { ...pared(r.a, r.b), huecos }, largo = fmtM(Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]) * METROS_POR_UNIDAD);
@@ -784,6 +811,7 @@ export function render(V, { hacer, redibujar }) {
   }
   // Pone una figura nueva (o una copia) y la deja elegida, lista para deformar
   function ponerFigura(datos, aviso, elegirla = true) {
+    datos = conPiso(datos, (+datos.x + +datos.w / 2) / 100 * ANCHO, (+datos.y + +datos.h / 2) / 100 * ALTO);
     const tmp = { id: "tmp" + Date.now(), ...datos }; S.elementos.push(tmp); if (elegirla) elegir(tmp.id); else redibujar();
     hacer(async () => { const n = await agregarElemento(datos), era = tmp.id; Object.assign(tmp, n); if (ui.elSel === era) ui.elSel = n.id; return aviso; });
   }
@@ -815,7 +843,7 @@ export function render(V, { hacer, redibujar }) {
   const borrarHueco = (e, k) => { const h = e.huecos[k]; guardarHuecos(e, e.huecos.filter((_, j) => j !== k), `${nombreHueco(h)} quitada: la pared quedó cerrada (↶ la regresa)`); };
   // CONSTRUIR sobre lo que está en el plano: lo transparente pasa a hecho; lo rojo se tapa. Devuelve true si había algo que construir ahí.
   function construirEn(x, y) {
-    const pared = S.elementos.filter((q) => q.trazo).map((q) => ({ q, d: distPared(x, y, q) })).filter((o) => o.d < 6).sort((m, n) => m.d - n.d)[0]?.q;
+    const pared = visibles.filter((q) => q.trazo).map((q) => ({ q, d: distPared(x, y, q) })).filter((o) => o.d < 6).sort((m, n) => m.d - n.d)[0]?.q;
     if (pared) {
       const k = huecoEn(pared, x, y), h = k != null ? pared.huecos[k] : null;
       if (h?.e === "quitar") { borrarHueco(pared, k); return true; }
@@ -823,10 +851,10 @@ export function render(V, { hacer, redibujar }) {
       if (h?.e === "abierto") { guardarHuecos(pared, pared.huecos.map((x2, j) => { if (j !== k) return x2; const n = { ...x2 }; delete n.e; return n; }), `${nombreHueco(h)}: ya está`); return true; }
       if (pared.estado !== "existe") { pared.estado = "existe"; redibujar(); hacer(async () => { await editarElemento(pared.id, { estado: "existe" }); return `${pared.nombre || "Pared"}: ya está`; }); return true; }
     }
-    const fig = S.elementos.find((q) => !q.trazo && q.estado !== "existe" && dentroDe(esquinas(q), x, y));
+    const fig = visibles.find((q) => !q.trazo && q.estado !== "existe" && dentroDe(esquinas(q), x, y));
     if (fig) { fig.estado = "existe"; redibujar(); hacer(async () => { await editarElemento(fig.id, { estado: "existe" }); return `${fig.nombre || TIPOS_ELEMENTO[fig.tipo] || "Elemento"}: ya está`; }); return true; }
     const i = piezaEn(x, y, 5);
-    if (i >= 0 && ["falta", "en_proceso"].includes(estadoPieza(i, S.piezas))) { const g = grupoDe(i); g.forEach((k2) => (S.piezas[k2] = "existe")); redibujar();
+    if (i >= 0 && ["falta", "en_proceso"].includes(estadoPieza(i, piezasDePiso(S.piezas, piso)))) { const g = grupoDe(i); g.forEach((k2) => (S.piezas[k2] = "existe")); redibujar();
       hacer(async () => { await estadoPiezas(g, "existe"); return `${queEs(g)}: ya está`; }); return true; }
     return false;
   }
@@ -869,18 +897,18 @@ export function render(V, { hacer, redibujar }) {
       ui.herr = "mano";   // para que se pueda estirar y ponerle nombre enseguida
       return ponerArea(rectPct([a, [b[0], a[1]], b, [a[0], b[1]]]), "Zona nueva: ponle nombre si quieres");
     }
-    if (h === "lapiz") {
+    if (h === "lapiz") {   // lo que se construye nace azul ("falta"); cuando ya esté hecho se marca como "Ya existe"
       const g = ui.grosor.lapiz;
       // Pared con dos toques: el primero marca dónde empieza; el segundo, dónde termina (el mismo punto = columna)
       if (toque && !ui.inicio && construirEn(a[0], a[1])) return;   // tocar algo transparente o rojo: se construye / se tapa
       if (toque && !ui.inicio) { ui.inicio = a; return redibujar(); }
       let [p, q] = toque ? ajustarTrazo(ui.inicio, a) : [a, b]; const columna = toque && largoM(p, q) < 0.3;
       ui.inicio = null; ui.herr = "mano";   // lo nuevo queda elegido para ajustarlo enseguida
-      if (columna) { const s = Math.max(g, 0.3); return ponerFigura({ tipo: "columna", estado: "existe", ...guardable(figuraNueva({ w: s, h: s }, p[0], p[1])) }, "Columna: ajústala con sus puntos y botones"); }
-      return guardarPared(null, p, q, { tipo: "muro", estado: "existe", material: "block", grueso: g });
+      if (columna) { const s = Math.max(g, 0.3); return ponerFigura({ tipo: "columna", estado: "falta", ...guardable(figuraNueva({ w: s, h: s }, p[0], p[1])) }, "Columna: ajústala con sus puntos y botones"); }
+      return guardarPared(null, p, q, { tipo: "muro", estado: "falta", material: "block", grueso: g });
     }
     if (h === "cortar") {
-      const g = ui.grosor.cortar, paredes = S.elementos.filter((e) => e.trazo);
+      const g = ui.grosor.cortar, paredes = visibles.filter((e) => e.trazo);
       // si cruza paredes, a cada una se le abre un hueco del ancho del corte
       const cortes = toque ? [] : paredes.map((e) => { const [p1, p2] = puntas(e.trazo), c = cruce(a, b, p1, p2); return c && { e, c }; }).filter(Boolean);
       for (const { e, c } of cortes) {
@@ -943,11 +971,15 @@ export function render(V, { hacer, redibujar }) {
     (h) => `${h.t === "puerta" ? "Puerta" : "Ventana"}: ${h.e ? EST_HUECO[h.e] : "ya está"}`)));
   $$("[data-hueco-tipo]").forEach((b) => (b.onclick = () => cambiarHueco((h) => (h.t === "puerta" ? { ...h, t: "ventana", d: h.d > 2 ? h.d + 0.9 : 1, h: 1 } : { ...h, t: "puerta", d: h.d > 2 ? Math.max(0, h.d - 0.9) : 0, h: 2.1 }), (h) => (h.t === "puerta" ? "Ahora es puerta" : "Ahora es ventana"))));
 
-  $$("[data-herr]").forEach((b) => (b.onclick = () => { ui.herr = b.dataset.herr; ui.inicio = null; ui.elSel = null; ui.areaSel = null; ui.pz = null; ui.borrar = false; ui.hueco = null; ui.agregar = false; redibujar(); }));
+  $$("[data-herr]").forEach((b) => (b.onclick = () => { ui.medir = null; ui.herr = b.dataset.herr; ui.inicio = null; ui.elSel = null; ui.areaSel = null; ui.pz = null; ui.borrar = false; ui.hueco = null; ui.agregar = false; redibujar(); }));
   $$("[data-grosor]").forEach((b) => (b.onclick = () => { ui.grosor[ui.herr] = +b.dataset.grosor; redibujar(); }));
   function cerrarTodo() { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; }
   const cerrar = () => { ui.parte = null; ui.huecoSel = null; ui.agregar = false; ui.hueco = null; ui.mas = false; ui.punta = null; ui.pz = null; ui.sel = null; ui.areaSel = null; ui.moviendo = false; ui.elSel = null; ui.nuevo = null; ui.borrar = false; ui.prestar = null; ui.verPrestamos = false; ui.perdida = null; redibujar(); };
   $$("[data-sotano]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.vista = "3d"; ui.irSotano = true; redibujar(); }));
+  $$("[data-piso]").forEach((b) => (b.onclick = () => { ui.piso = b.dataset.piso; ui.libre = ui.regla = null; ui.elSel = null; ui.pz = null; try { localStorage.setItem("sym-piso", ui.piso); } catch (e) {} redibujar(); }));
+  $$("#verMedidas").forEach((b) => (b.onclick = () => { ui.medidas = !ui.medidas; try { localStorage.setItem("sym-medidas", ui.medidas ? "1" : "0"); } catch (e) {} redibujar(); }));
+  $$("#usarRegla").forEach((b) => (b.onclick = () => { ui.medir = ui.medir ? null : "cuarto"; ui.herr = "mano"; ui.inicio = null; ui.libre = ui.regla = null; ui.nuevo = null; redibujar(); }));
+  $$("[data-medir]").forEach((b) => (b.onclick = () => { ui.medir = b.dataset.medir; ui.libre = ui.regla = null; redibujar(); }));
   $$("[data-vista]").forEach((b) => (b.onclick = () => { ui.vista = b.dataset.vista; try { localStorage.setItem("sym-vista", ui.vista); } catch (e) {} redibujar(); }));
   $$("[data-w]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); if (b.dataset.solto) return; tocarPersona(b.dataset.w); }));
   $$("[data-cerrar]").forEach((b) => (b.onclick = cerrar));
@@ -967,7 +999,7 @@ export function render(V, { hacer, redibujar }) {
   $$("[data-traer]").forEach((b) => (b.onclick = () => { const id = b.dataset.traer, a = area(ui.areaSel);
     hacer(async () => { await moverTrabajador(id, a.id); return `${primerNombre(trabajador(id).nombre)} → ${a.nombre}`; }); }));
   const he = V.querySelector("#hudEditar");
-  if (he) he.onclick = () => { ui.pz = null; ui.editar = !ui.editar; ui.agregar = false; ui.herr = "mano"; ui.inicio = null; if (!es3d && innerWidth < 700) ui.zoom = ui.editar ? ZOOMS[1] : ZOOMS[0]; ui.nuevo = null; ui.elSel = null; ui.areaSel = null; ui.sel = null; ui.moviendo = false; redibujar(); };
+  if (he) he.onclick = () => { ui.pz = null; ui.editar = !ui.editar; ui.agregar = false; ui.herr = "mano"; ui.inicio = null; if (!es3d && innerWidth < 700 && ui.editar) ui.zoom = Math.max(ui.zoom, ZOOMS[1]); ui.nuevo = null; ui.elSel = null; ui.areaSel = null; ui.sel = null; ui.moviendo = false; redibujar(); };
   $$("[data-sec]").forEach((b) => (b.onclick = () => { ui.sec = ui.sec === b.dataset.sec ? null : b.dataset.sec; redibujar(); }));
   $$("[data-hueco]").forEach((b) => (b.onclick = () => { ui.hueco = ui.hueco?.t === b.dataset.hueco ? null : { t: b.dataset.hueco }; redibujar(); }));
   $$("[data-quitar-hueco]").forEach((b) => (b.onclick = () => { ui.huecoSel = null; const e = S.elementos.find((q) => q.id === ui.elSel), k = +b.dataset.quitarHueco;

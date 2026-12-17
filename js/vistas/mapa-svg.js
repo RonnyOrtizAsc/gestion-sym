@@ -19,7 +19,7 @@ const ESTILO = {
   existe:     { lamina: 'stroke="#4d565e" stroke-width="3.4"', grada: 'stroke="#1f2327" stroke-width="1.6"', muro: 'stroke="#1f2327" stroke-width="3.4"', fino: 'stroke="#6b7178" stroke-width="1"', borde: 'stroke="#454a50" stroke-width="2"', columna: 'stroke="#1d2125" stroke-width="2.2" fill="#1d2125"', jardin: 'stroke="#3f7d32" stroke-width="1.3"' },
   en_proceso: { lamina: 'stroke="#b26b00" stroke-width="2.6"', grada: 'stroke="#b26b00" stroke-width="1.6"', muro: 'stroke="#b26b00" stroke-width="2.6"', fino: 'stroke="#c48a2c" stroke-width="1.2"', borde: 'stroke="#b26b00" stroke-width="2.6"', columna: 'stroke="#b26b00" stroke-width="2.2" fill="#b26b00"', jardin: 'stroke="#8aa64a" stroke-width="1.3"' },
   // lo que falta se ve transparente: es el proyecto final "en espera"
-  falta:      { lamina: 'stroke="#5d82a8" stroke-opacity=".8" stroke-width="2.4"', grada: 'stroke="#5d82a8" stroke-opacity=".85" stroke-width="1.4"', muro: 'stroke="#5d82a8" stroke-opacity=".8" stroke-width="2.4"', fino: 'stroke="#6f8fb0" stroke-opacity=".75" stroke-width="1"', borde: 'stroke="#5d82a8" stroke-opacity=".8" stroke-width="1.8"', columna: 'stroke="#5d82a8" stroke-opacity=".8" stroke-width="1.6" fill="#5d82a8" fill-opacity=".25"', jardin: 'stroke="#7fae6c" stroke-opacity=".5" stroke-width="1"' },
+  falta:      { lamina: 'stroke="#1f6fd6" stroke-opacity=".8" stroke-width="2.4"', grada: 'stroke="#1f6fd6" stroke-opacity=".85" stroke-width="1.4"', muro: 'stroke="#1f6fd6" stroke-opacity=".8" stroke-width="2.4"', fino: 'stroke="#4d8ad6" stroke-opacity=".75" stroke-width="1"', borde: 'stroke="#1f6fd6" stroke-opacity=".8" stroke-width="1.8"', columna: 'stroke="#1f6fd6" stroke-opacity=".8" stroke-width="1.6" fill="#1f6fd6" fill-opacity=".25"', jardin: 'stroke="#7fae6c" stroke-opacity=".5" stroke-width="1"' },
 };
 const ELEM = { grada: "#8a8f96", jardinera: "#5f9a45", bano: "#4f9fd0", muro: "#1d2125", puerta: "#6c5a3d", columna: "#1d2125", bodega: "#ee8420", otro: "#7d6bb3",
   hoyo: "#7a5230", monticulo: "#b98d4f", losa: "#8d8a80", inodoro: "#9fb3c2", lavamanos: "#9fb3c2", mueble: "#8a6a45", locker: "#7d8a96" };
@@ -41,7 +41,7 @@ function etiqueta(nombre, X, Y, W, H, apagada) {
 
 // ---------- Paredes dibujadas a mano (elementos con trazo) ----------
 export const MATERIALES = { block: "Block", tablaroca: "Tablaroca", densglass: "Densglass", lamina: "Lámina", ventanal: "Ventanal" };
-const COLOR_MAT = { block: "#1f2327", tablaroca: "#5b6168", densglass: "#3f464d", lamina: "#4d565e", ventanal: "#3d8fd1", caseta: "#7a5c3c" };   // caseta: cara de una caseta existente (sus puertas y ventanas se editan)
+const COLOR_MAT = { block: "#1f2327", tablaroca: "#5b6168", densglass: "#3f464d", lamina: "#4d565e", ventanal: "#7f99a6", caseta: "#7a5c3c" };   // caseta: cara de una caseta existente (sus puertas y ventanas se editan)
 export const puntas = (trazo) => { const v = (trazo.match(/-?\d+\.?\d*/g) || []).map(Number); return [[v[0], v[1]], [v[2], v[3]]]; };
 const r1 = (v) => +v.toFixed(1), pct = (v, t) => +((v / t) * 100).toFixed(2);
 // Trazo y caja (en % del plano, con margen para poder tocarla) de una pared de a → b
@@ -91,8 +91,8 @@ export function enLinea(a, b, paredes) {
 
 function elemento(e) {
   if (e.trazo) {   // pared dibujada a mano: grosor real, color de su material y sus huecos
-    const w = Math.max(2.5, gruesoPared(e) / M), col = e.estado === "quitar" ? "#d0342c" : e.estado === "existe" ? COLOR_MAT[e.material] || COLOR_MAT.block : e.estado === "en_proceso" ? "#b26b00" : "#8ea3b8";
-    const op = e.estado === "falta" ? ' stroke-opacity=".55"' : e.estado === "quitar" ? ' stroke-opacity=".7" stroke-dasharray="6 4"' : "", { a, u, solidos, huecos } = tramosPared(e);
+    const w = Math.max(2.5, gruesoPared(e) / M), col = e.estado === "quitar" ? "#d0342c" : e.estado === "existe" ? COLOR_MAT[e.material] || COLOR_MAT.block : e.estado === "en_proceso" ? "#b26b00" : "#1f6fd6";
+    const op = e.estado === "falta" ? ' stroke-opacity=".8"' : e.estado === "quitar" ? ' stroke-opacity=".7" stroke-dasharray="6 4"' : "", { a, u, solidos, huecos } = tramosPared(e);
     const P = (s) => `${(a[0] + u[0] * s).toFixed(1)} ${(a[1] + u[1] * s).toFixed(1)}`, d = solidos.map(([s0, s1]) => `M${P(s0)}L${P(s1)}`).join("");
     const normal = huecos.filter((h) => !h.e), vid = normal.filter((h) => h.t === "ventana").map((h) => `M${P(h.s0)}L${P(h.s1)}`).join("");
     const arco = (h) => { const r = h.s1 - h.s0, q = [a[0] + u[0] * h.s0 - u[1] * r, a[1] + u[1] * h.s0 + u[0] * r];
@@ -100,16 +100,16 @@ function elemento(e) {
     const pue = normal.filter((h) => h.t === "puerta").map(arco).join("");
     // falta abrir: marco celeste punteado sobre la pared; se quita: rojo punteado; hueco hecho sin puerta: solo el paso libre
     const marca = (lista, color) => lista.length ? `<path stroke="${color}" stroke-width="${Math.max(1.6, w * 0.6)}" stroke-dasharray="3 2" fill="none" d="${lista.map((h) => h.t === "puerta" ? arco(h) : `M${P(h.s0)}L${P(h.s1)}`).join("")}"/>` : "";
-    const extra = marca(huecos.filter((h) => h.e === "falta"), "#3d8fd1") + marca(huecos.filter((h) => h.e === "quitar"), "#d0342c");
+    const extra = marca(huecos.filter((h) => h.e === "falta"), "#1f6fd6") + huecos.filter((h) => h.e === "quitar").map((h) => `<path stroke="#d0342c" stroke-width="${Math.max(3, w)}" fill="none" d="M${P(h.s0)}L${P(h.s1)}"/>`).join("");
     return `<g class="elem">${d ? `<path stroke="${col}"${op} stroke-width="${w}" fill="none" d="${d}"/>` : ""}${e.material === "ventanal" && d ? `<path stroke="#fff" stroke-width="${w * 0.4}" fill="none" d="${d}"/>` : ""}
-      ${vid ? `<path stroke="#3d8fd1" stroke-width="${Math.max(1.5, w * 0.35)}" fill="none" d="${vid}"/>` : ""}${pue ? `<path stroke="#6c5a3d" stroke-width="1.2" fill="none" d="${pue}"/>` : ""}${extra}</g>`;
+      ${vid ? `<path stroke="#7f99a6" stroke-width="${Math.max(1.5, w * 0.35)}" fill="none" d="${vid}"/>` : ""}${pue ? `<path stroke="#6c5a3d" stroke-width="1.2" fill="none" d="${pue}"/>` : ""}${extra}</g>`;
   }
   // Todo lo demás es una figura de 4 esquinas (puede estar deformada)
   const pts = esquinas(e), col = ELEM[e.tipo] || ELEM.otro, f = (p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
   const d = "M" + pts.map(f).join("L") + "Z", entre = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   const L = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (e.tipo === "techo") {   // techo: solo su contorno punteado con la cruz de proyección
-    const c = e.estado === "existe" ? "#4d565e" : e.estado === "en_proceso" ? "#b26b00" : "#8ea3b8";
+    const c = e.estado === "existe" ? "#4d565e" : e.estado === "en_proceso" ? "#b26b00" : "#1f6fd6";
     if (+e.pendiente > 0) {   // dos aguas: la cumbrera y hacia dónde cae cada cara
       const x = L(pts[0], pts[1]) >= L(pts[0], pts[3]), q = x ? pts : [pts[1], pts[2], pts[3], pts[0]], a = entre(q[0], q[3], 0.5), b = entre(q[1], q[2], 0.5);
       const flecha = (o, z) => { const p = entre(o, z, 0.6), v = entre(o, z, 0.85), k = L(p, v) || 1, u = [(v[0] - p[0]) / k * 6, (v[1] - p[1]) / k * 6];
@@ -127,7 +127,7 @@ function elemento(e) {
   }
   if (e.estado === "quitar") return `<g class="elem"><path d="${d}" stroke="#d0342c" stroke-width="2.5" stroke-dasharray="6 4" fill="#d0342c" fill-opacity=".12"/></g>`;   // no va
   const chica = L(pts[0], pts[1]) < 8 && L(pts[0], pts[3]) < 8;   // poste: con rayas no se distingue
-  const trazo = falta ? `stroke="${chica ? "#8ea3b8" : col}" stroke-width="${chica ? 1.4 : 2.5}" ${chica ? "" : 'stroke-dasharray="8 6"'} fill="${col}" fill-opacity=".08"`
+  const trazo = falta ? `stroke="${chica ? "#1f6fd6" : col}" stroke-width="${chica ? 1.4 : 2.5}" ${chica ? "" : 'stroke-dasharray="8 6"'} fill="${col}" fill-opacity=".08"`
     : proceso ? `stroke="${col}" stroke-width="3" fill="url(#rayado)"` : `stroke="${col}" stroke-width="3" fill="${col}" fill-opacity="${e.tipo === "monticulo" ? ".55" : ".28"}"`;
   let detalle = "";
   if (e.tipo === "grada") {   // una raya por escalón (suben del lado 0–3 al 1–2, igual que en 3D) y una flecha que sube
@@ -234,7 +234,7 @@ function calcularGrupo(i) {
 }
 // Pieza más cercana a un punto del plano (unidades del mapa), a menos de "radio". Sirve para tocar en 3D.
 const SEGS = [];
-const segmentos = (i) => SEGS[i] ||= (() => {
+export const segmentos = (i) => SEGS[i] ||= (() => {
   const t = TRAZO[i][3].match(/[MLCZ]|-?\d+\.?\d*/g) || [], out = []; let ini = null, cur = null, k = 0;
   while (k < t.length) {
     const c = t[k++];
@@ -259,7 +259,6 @@ export function piezaEn(x, y, radio = 12) {
   });
   return mejor;
 }
-export { segmentos };
 // Puntas de todas las piezas (para que una pared nueva se pegue a lo que ya está dibujado)
 let PUNTAS = null;
 export function pegar(x, y, radio = 9, extra = []) {
@@ -293,7 +292,8 @@ export function capaPiezas(piezas = {}, seleccion = []) {
     c === "jardin" || c === "oculto" ? "" : `<path class="pz ${estadoPieza(i, piezas)}${sel.has(i) ? " sel" : ""}" data-pz="${i}" d="${d}"/>`).join("")}</svg>`;
 }
 
-export function dibujarObra(areas, elementos = [], piezas = {}) {
+// piso: { sin: área que no lleva rótulo, fondo, encima } cuando el 2D separa lo de arriba y lo de abajo (ver cotas.js)
+export function dibujarObra(areas, elementos = [], piezas = {}, piso = {}) {
   const zonas = areas.map((a) => ({ a, ...px(a) }));
   const grupos = {};
   TRAZO.forEach(([clase, , , d], i) => { (grupos[estadoPieza(i, piezas) + "|" + clase] ||= []).push(d); });
@@ -318,7 +318,8 @@ export function dibujarObra(areas, elementos = [], piezas = {}) {
 `).join("")}
   ${trazo}
   ${(elementos || []).map(elemento).join("")}
-  ${zonas.filter((z) => z.a.es_receso || (z.a.nombre || "").trim()).map((z) => etiqueta(z.a.es_receso ? z.a.uso_actual || "Bodega (receso)" : z.a.nombre, z.X, z.Y, z.W, z.H, false)).join("")}
+  ${piso.encima || ""}
+  ${zonas.filter((z) => !(z.a.es_receso && piso.sinReceso)).filter((z) => z.a.es_receso || (z.a.nombre || "").trim()).map((z) => etiqueta(z.a.es_receso ? z.a.uso_actual || "Bodega (receso)" : z.a.nombre, z.X, z.Y, z.W, z.H, false)).join("")}
 </svg>`;
 }
 

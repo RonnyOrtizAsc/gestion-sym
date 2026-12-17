@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { sol as posSol, luna as posLuna, direccion, ambiente, NORTE_PLANO } from "./cielo.js";
 import { esquinas, centro as centroFig, altoDe, ALTO_MURO, altoMuroDe, ALTO_VIDRIO, esZona, nEscalones } from "./figuras.js";
+import { pisoDe, PLANTAS } from "./cotas.js";
 import { medidasArea, ANCHO, ALTO, PIEZAS, CAJAS, estadoPieza, piezaEn, grupoDe, segmentos, puntas, gruesoPared, tramosPared, CHICAS, RAMPAS, rampaDe } from "./mapa-svg.js";
 
 const ESC = 0.1;                                   // unidades del plano → metros de la escena
@@ -497,7 +498,7 @@ function ponerParedes(areas, piezas) {
       const [x0, y0] = pl[k - 1], [x1, y1] = pl[k], L = Math.hypot(x1 - x0, y1 - y0);
       if (L < 1.5) continue;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-      lista[est].push([mx, my, L * ESC + 0.35, tipo === "oficinas" ? 0.22 : 0.38, Math.atan2(y1 - y0, x1 - x0), E.altura(mx, my) * M, alto, i]);
+      lista[est].push([mx, my, L * ESC + 0.35, tipo === "oficinas" ? 0.22 : 0.38, Math.atan2(y1 - y0, x1 - x0), enCafe(cx, cy) ? ARRIBA * EXAGERA * M : E.altura(mx, my) * M, enCafe(cx, cy) ? 2.6 * M : alto, i]);
     }
   });
   // el plano dibuja cada pared con dos rayas (sus dos caras): en 3D va UNA sola pared, no dos o tres pegadas
@@ -1786,6 +1787,8 @@ function rotulosNivel() {
 // Pared dibujada a mano: block, lámina (con murito) o ventanal (murito + vidrio), con su alto y grueso
 const MAT_AMARILLO = new THREE.MeshStandardMaterial({ color: 0xe0c46c, roughness: 0.9 });
 const MAT_VIDRIO = new THREE.MeshStandardMaterial({ color: 0x9fd0ee, transparent: true, opacity: 0.38, metalness: 0.2, roughness: 0.1, depthWrite: false });
+const enCafe = (x, y) => { const p = PLANTAS[0]; return x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1; };
+const esCafe = (e) => { if (pisoDe(e) !== "arriba") return false; const q = e.trazo ? puntas(e.trazo) : esquinas(e); return enCafe(q.reduce((s, p) => s + p[0], 0) / q.length, q.reduce((s, p) => s + p[1], 0) / q.length); };
 function paredDibujada(e, areas) {
   const { a, b, L, solidos, huecos } = tramosPared(e), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
   const g = new THREE.Group(); g.userData.elemento = e.id; if (L < 1) return g;
@@ -1794,7 +1797,7 @@ function paredDibujada(e, areas) {
   const base = Math.min(...pisos), alto0 = Math.max(...pisos) - base;
   // pegada a la bodega y con alto automático: sube hasta la losa de la bodega
   const bod = areas.find((q) => q.es_receso), cb = bod && caja(bod), cerca = 5;
-  const enBodega = cb && mx > cb.x0 - cerca && mx < cb.x1 + cerca && my > cb.y0 - cerca && my < cb.y1 + cerca;
+  const enBodega = !esCafe(e) && cb && mx > cb.x0 - cerca && mx < cb.x1 + cerca && my > cb.y0 - cerca && my < cb.y1 + cerca;
   const mat = e.material || "block";
   if (mat === "caseta") {   // la caseta ya está dibujada (fotos): aquí van solo sus puertas y ventanas, por los dos lados de la cara
     const marco = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 0.6, roughness: 0.4 }), hoja = new THREE.MeshStandardMaterial({ color: 0x2f3438, roughness: 0.5 }),
@@ -1831,7 +1834,7 @@ function paredDibujada(e, areas) {
   }
   const altoM = +e.alto ? alto0 / M + +e.alto
     : enBodega ? Math.max(3 * M, ARRIBA * EXAGERA * M - E.altura((cb.x0 + cb.x1) / 2, (cb.y0 + cb.y1) / 2) * M) / M + (E.altura((cb.x0 + cb.x1) / 2, (cb.y0 + cb.y1) / 2) * M - base) / M
-    : alto0 / M + (mat === "lamina" ? ALTO_LAMINA : altoMuroEn(areas, mx, my) || 3);
+    : alto0 / M + (esCafe(e) ? 2.6 : mat === "lamina" ? ALTO_LAMINA : altoMuroEn(areas, mx, my) || 3);
   const grueso = gruesoPared(e) * M, falta = e.estado === "falta", proceso = e.estado === "en_proceso";
   // un pedazo de pared entre s0 y s1 (unidades del mapa desde la punta a), de "desde" a "desde + alto" (metros)
   const trozo = (s0, s1, desde, alto, material, gr = grueso) => {
@@ -1908,13 +1911,17 @@ function ponerEdificios(areas, elementos = [], piezas = {}) {
   ponerJardineras(piezas);
   rotulosNivel();
   // Elementos agregados (gradas, jardineras, baños…)
+  const terreno = E.altura;
   for (const e of elementos) {
+    // lo que va en la planta alta de la bodega se para en ese piso, no en el de abajo
+    E.altura = esCafe(e) ? () => ARRIBA * EXAGERA : terreno;
     // paredes: sobre una caseta hecha por fotos, las que ya existen las representa la caseta; las caras de caseta (puertas y
     // ventanas) y lo que falta o está en proceso sí se dibujan, para que se vea igual que en 2D
     if (e.trazo) { const [[ax, ay], [bx, by]] = puntas(e.trazo); if (e.material === "caseta" || e.estado !== "existe" || !enSupervisor((ax + bx) / 2, (ay + by) / 2)) E.edificios.add(paredDibujada(e, areas)); continue; }
     if (e.tipo === "techo" && !e.forma) { E.edificios.add(techoElemento(e)); continue; }
     E.edificios.add(figura3d(e));
   }
+  E.altura = terreno;
   // Árboles del boulevard (a nivel de calle)
   const tronco = new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), copa = new THREE.MeshLambertMaterial({ color: 0x5f8f3e }), yc = CALLE * M;
   for (let i = 0; i < 12; i++) {
