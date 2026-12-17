@@ -52,6 +52,8 @@ const datos = (S, piso) => {
   if (cache.clave !== clave) cache = { clave, segs: segmentosPared(S, piso) };
   return cache;
 };
+// caras de adentro de la bodega según AR-XX y AR-07 (4.55 m libres): su pared dibujada es la de afuera, por las fotos
+const CARA_ADENTRO = { "Bodega · cara oeste": [[725.9, 714.9], [725.9, 911.1]], "Bodega · cara este": [[807.1, 714.9], [807.1, 911.1]], "Bodega · cara norte": [[722.5, 717.2], [809, 717.2]], "Bodega · cara sur": [[722.5, 910.2], [809, 910.2]] };
 function segmentosPared(S, piso) {
   const out = [];
   PIEZAS.forEach(([c, , , d], i) => {
@@ -61,6 +63,7 @@ function segmentosPared(S, piso) {
   });
   for (const e of S.elementos) {
     if (!e.trazo || !elementoVisible(e, piso)) continue;
+    if (CARA_ADENTRO[e.nombre]) { out.push(CARA_ADENTRO[e.nombre]); continue; }
     const [a, b] = puntas(e.trazo), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, g = gruesoPared(e) / M / 2, n = [-(b[1] - a[1]) / L * g, (b[0] - a[0]) / L * g];
     out.push([[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]]], [[a[0] - n[0], a[1] - n[1]], [b[0] - n[0], b[1] - n[1]]]);
   }
