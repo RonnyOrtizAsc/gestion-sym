@@ -1,0 +1,1 @@
+// Ver la versión desplegada en Supabase (recortar-foto). Re-encuadra la foto de un trabajador alrededor de la cara; guarda <id>-original.jpg.
