@@ -12,7 +12,7 @@ import { montarPlanos, hojasPlanos, hojasListas } from "./planos.js";
 import * as planDia from "./dashboard.js";
 import { miniatura, tarjeta, avatares, cara } from "./fotos.js";
 import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, guardable, figuraNueva, medidasFigura, medidaCorta, altoDe, dentroDe, centro, U, altoPared, moverRect, rectPct, cercaDe } from "./figuras.js";
-import { cotasPlano, capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
+import { ajustarCotas, cotasPlano, capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
 const ESCENA = "./escena3d.js?v=199";
@@ -600,7 +600,7 @@ export function render(V, { hacer, redibujar }) {
     if (scroll) { mapa.scrollLeft = scroll[0]; mapa.scrollTop = scroll[1]; }
     // Las cotas del arquitecto van siempre en el plano; de muy lejos se esconden porque solo harían mancha
     { const mp = V.querySelector(".mapa"); mp.querySelector(".mundo")?.insertAdjacentHTML("afterend", cotasPlano(piso)); const cp = mp.querySelector(".cotas-plano");
-      const ver = () => { const an = mp.getBoundingClientRect().width; if (cp && an) { cp.classList.toggle("lejos", ANCHO / an > 1.7); mp.classList.toggle("cerca", ANCHO / an < 1.3); } }; ver(); new ResizeObserver(ver).observe(mp); }
+      const ver = () => { const an = mp.getBoundingClientRect().width; if (cp && an) { ajustarCotas(cp, mp.querySelector(".mundo"), ANCHO / an); mp.classList.toggle("cerca", ANCHO / an < 1.3); } }; ver(); new ResizeObserver(ver).observe(mp); }
     // Cotas de lo que se tocó: se dibujan según lo acercado que esté el mapa, para que el número siempre se lea igual
     if (ui.medir && (ui.libre || ui.pared || ui.regla)) { const mp = V.querySelector(".mapa"); let antes = 0;
       const poner = () => { const r = mp.getBoundingClientRect(), c = mapa.getBoundingClientRect(), an = r.width; if (!an || Math.abs(an - antes) < 2 || mp.style.transform) return; antes = an;

@@ -148,3 +148,17 @@ export function cotasPlano(piso) {
   const capas = [COTAS.todas, ...(piso === "abajo" ? [] : [COTAS.arriba])];
   return `<svg class="cotas-plano" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none" aria-hidden="true"><path d="${capas.map((c) => c.d).join("")}"/>${capas.flatMap((c) => c.t).map(([x, y, g, t]) => `<text x="${x}" y="${y}"${g ? ` transform="rotate(${g} ${x} ${y})"` : ""}>${t}</text>`).join("")}</svg>`;
 }
+// Según lo acercado: de lejos solo salen los números que caben y no tapan un nombre, siempre en un tamaño que se pueda leer
+export function ajustarCotas(svg, mundo, k) {
+  svg.classList.toggle("lejos", k > 2.8); if (k > 2.8) return;
+  const fs = Math.max(4.7, 9 * k), todas = fs === 4.7 || k < 0.75, cajas = [];
+  svg.querySelector("path").style.strokeWidth = Math.max(0.55, 0.7 * k) + "px";
+  if (k >= 1.3) mundo?.querySelectorAll("text.et").forEach((t) => { const b = t.getBBox(); if (b.width && !t.hasAttribute("transform")) cajas.push([b.x, b.y, b.x + b.width, b.y + b.height]); });
+  const ts = [...svg.querySelectorAll("text")].map((t) => ({ t, m: parseFloat(t.textContent.replace("R", "")) || 0, x: +t.getAttribute("x"), y: +t.getAttribute("y"), g: t.hasAttribute("transform") })).sort((a, b) => b.m - a.m);
+  for (const { t, m, x, y, g } of ts) {
+    const l = t.textContent.length * 0.6 * fs, w = (g ? fs : l) / 2, h = (g ? l : fs) / 2;
+    const cabe = todas || (m / M > l * 0.95 && !cajas.some((c) => x + w > c[0] && x - w < c[2] && y + h > c[1] && y - h < c[3]));
+    t.style.display = cabe ? "" : "none"; if (!cabe) continue;
+    t.style.fontSize = fs + "px"; t.style.strokeWidth = fs * 0.28 + "px"; if (!todas) cajas.push([x - w, y - h, x + w, y + h]);
+  }
+}
