@@ -1,0 +1,5 @@
+-- La bodega (café) vuelve a como estaba antes del 15-dic: ventanas normales, con sus anchos, y las divisiones de adentro otra vez quitadas.
+update public.elementos set huecos = '[{"c":[806,876],"d":2.96,"h":2.1,"t":"puerta","w":0.9},{"c":[806,836],"d":3.67,"h":1.28,"t":"ventana","w":1.1},{"c":[806,790],"d":3.67,"h":1.28,"t":"ventana","w":1.1},{"c":[806,744.3],"d":3.67,"h":1.28,"t":"ventana","w":1.1}]' where nombre = 'Bodega · cara este';
+update public.elementos set huecos = '[{"c":[781,714.9],"d":3.67,"h":1.28,"t":"ventana","w":1.2}]' where nombre = 'Bodega · cara norte';
+update public.elementos set huecos = '[{"c":[722.5,748.2],"d":3.67,"h":1.28,"t":"ventana","w":1.1},{"c":[722.5,815],"d":3.67,"h":1.28,"t":"ventana","w":1.1},{"c":[722.5,875.8],"d":3.67,"h":1.28,"t":"ventana","w":1.1},{"c":[722.5,828.7],"d":1.28,"h":0.86,"t":"ventana","w":1.34}]' where nombre = 'Bodega · cara oeste';
+update public.piezas set estado = 'quitado', actualizado_en = now() where idx in (1227, 1228, 1229, 1262, 1263, 1331, 1332);

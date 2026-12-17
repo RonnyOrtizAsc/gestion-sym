@@ -1755,7 +1755,7 @@ function bodega(a, base) {
   alero.rotation.x = -0.1;
   for (const x of [xp0 - 0.3 * M, xp1 + 0.3 * M]) box(x - 0.02, x + 0.02, base + hp + 0.2 * M, base + hp + 0.55 * M, zN - 0.5 * M, zN, metal);   // ménsulas
   // piso de arriba: block de cara partida pintado GRIS (fotos 21-nov, ya intervenido) sobre la parte de la rampa
-  const w = W, xc = xE - w / 2, block = cuadros("#cfd1d0", "#c4c7c6", [Math.round(h / 0.4), Math.round(piso2 / 0.4)]);
+  const w = W, xc = xE - w / 2, block = cuadros("#9a9fa3", "#8e9397", [Math.round(h / 0.4), Math.round(piso2 / 0.4)]);
   box(xE - w, xE, yb, yb + piso2, zN, zS, block);
   box(xE - w - 0.02, xE + 0.02, yb + piso2, yb + piso2 + 0.1, zN - 0.02, zS + 0.02, new THREE.MeshStandardMaterial({ color: 0x8a8f93, roughness: 0.95 }));
   const celosia = new THREE.MeshStandardMaterial({ color: 0x9aa3a8, metalness: 0.4, roughness: 0.45 });
