@@ -144,21 +144,38 @@ export const textoPared = (w) => `${fmCota(Math.hypot(w.b[0] - w.a[0], w.b[1] - 
 export const textoLibre = (L) => L.w != null && L.h != null ? `${fmCota(L.w)} × ${fmCota(L.h)} m · ${(L.w * L.h * M * M).toFixed(1)} m²` : L.w != null ? `${fmCota(L.w)} m de ancho` : L.h != null ? `${fmCota(L.h)} m de largo` : "Aquí no hay paredes cerca";
 
 // Las cotas del arquitecto sobre el 2D, en su lugar y a su tamaño, como en el plano impreso
-export function cotasPlano(piso) {
-  const capas = [COTAS.todas, ...(piso === "abajo" ? [] : [COTAS.arriba])];
-  return `<svg class="cotas-plano" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none" aria-hidden="true"><path d="${capas.map((c) => c.d).join("")}"/>${capas.flatMap((c) => c.t).map(([x, y, g, t]) => `<text x="${x}" y="${y}"${g ? ` transform="rotate(${g} ${x} ${y})"` : ""}>${t}</text>`).join("")}</svg>`;
+// Cotas del arquitecto en el 2D: las líneas se ven tenues, y la medida sale al pasar el mouse (compu) o al tocar la línea (celular).
+// Cada cota es su línea de medida: centrada en su número, del largo que dice el número, pegada a las marcas del plano.
+const COTAS_LISTAS = {};
+function cotasDe(capa) {
+  if (COTAS_LISTAS[capa]) return COTAS_LISTAS[capa];
+  const c = COTAS[capa], pts = [];
+  for (const m of c.d.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)) pts.push([+m[1], +m[2]], [+m[3], +m[4]]);
+  const pegar = (p) => { let mejor = null, dm = 4; for (const q of pts) { const d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < dm) { dm = d; mejor = q; } } return mejor || p; };
+  return (COTAS_LISTAS[capa] = c.t.map(([x, y, g, t]) => {
+    const v = parseFloat(String(t).replace("R", "")), radio = String(t).startsWith("R");
+    if (!(v > 0) || radio) return { x, y, g, t, a: null, b: null };
+    const L = v / M / 2, ang = (g || 0) * Math.PI / 180, dx = Math.cos(ang) * L, dy = Math.sin(ang) * L;
+    return { x, y, g, t, a: pegar([x - dx, y - dy]), b: pegar([x + dx, y + dy]) };
+  }));
 }
-// Según lo acercado: de lejos solo salen los números que caben y no tapan un nombre, siempre en un tamaño que se pueda leer
+const r1 = (n) => Math.round(n * 10) / 10;
+export function cotasPlano(piso) {
+  const capas = ["todas", ...(piso === "abajo" ? [] : ["arriba"])];
+  const lista = capas.flatMap(cotasDe);
+  const g = lista.map((c, i) => {
+    const giro = c.g ? ` transform="rotate(${c.g} ${c.x} ${c.y})"` : "", txt = /[a-z]/i.test(c.t) ? c.t : `${c.t} m`;
+    if (!c.a) return `<g class="cota" data-c="${i}"><circle class="toque" cx="${c.x}" cy="${c.y}" r="6"/><text x="${c.x}" y="${c.y}"${giro}>${txt}</text></g>`;
+    const [a, b] = [c.a, c.b], ln = `x1="${r1(a[0])}" y1="${r1(a[1])}" x2="${r1(b[0])}" y2="${r1(b[1])}"`;
+    const ux = b[0] - a[0], uy = b[1] - a[1], l = Math.hypot(ux, uy) || 1, nx = -uy / l * 3.2, ny = ux / l * 3.2;   // marcas en las puntas
+    const marcas = [a, b].map((p) => `M${r1(p[0] - nx)} ${r1(p[1] - ny)}L${r1(p[0] + nx)} ${r1(p[1] + ny)}`).join("");
+    return `<g class="cota" data-c="${i}"><line class="toque" ${ln}/><line class="linea" ${ln}/><path class="puntas" d="${marcas}"/><text x="${c.x}" y="${c.y}"${giro}>${txt}</text></g>`;
+  }).join("");
+  return `<svg class="cotas-plano" viewBox="0 0 ${ANCHO} ${ALTO}" preserveAspectRatio="none"><path class="tenue" d="${capas.map((c) => COTAS[c].d).join("")}"/>${g}</svg>`;
+}
+// Que la medida se lea siempre del mismo tamaño en pantalla, esté como esté de acercado el plano
 export function ajustarCotas(svg, mundo, k) {
-  svg.classList.toggle("lejos", k > 2.8); if (k > 2.8) return;
-  const fs = Math.max(4.7, 9 * k), todas = fs === 4.7 || k < 0.75, cajas = [];
-  svg.querySelector("path").style.strokeWidth = Math.max(0.55, 0.7 * k) + "px";
-  if (k >= 1.3) mundo?.querySelectorAll("text.et").forEach((t) => { const b = t.getBBox(); if (b.width && !t.hasAttribute("transform")) cajas.push([b.x, b.y, b.x + b.width, b.y + b.height]); });
-  const ts = [...svg.querySelectorAll("text")].map((t) => ({ t, m: parseFloat(t.textContent.replace("R", "")) || 0, x: +t.getAttribute("x"), y: +t.getAttribute("y"), g: t.hasAttribute("transform") })).sort((a, b) => b.m - a.m);
-  for (const { t, m, x, y, g } of ts) {
-    const l = t.textContent.length * 0.6 * fs, w = (g ? fs : l) / 2, h = (g ? l : fs) / 2;
-    const cabe = todas || (m / M > l * 0.95 && !cajas.some((c) => x + w > c[0] && x - w < c[2] && y + h > c[1] && y - h < c[3]));
-    t.style.display = cabe ? "" : "none"; if (!cabe) continue;
-    t.style.fontSize = fs + "px"; t.style.strokeWidth = fs * 0.28 + "px"; if (!todas) cajas.push([x - w, y - h, x + w, y + h]);
-  }
+  svg.classList.toggle("lejos", k > 2.8);
+  svg.style.setProperty("--k", k);
+  svg.classList.toggle("todas", k < 0.45);   // muy de cerca ya caben: se ven todos los números
 }

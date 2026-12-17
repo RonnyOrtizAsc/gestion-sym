@@ -629,10 +629,16 @@ nav.tabs a[hidden]{display:none}
 .planos-visor.grande .planos-grande{top:calc(8px + env(safe-area-inset-top))}
 .oculto-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ver-plano{flex:1 1 0;min-width:0;height:44px;font:inherit;font-size:16px;font-weight:700;padding:0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-overflow:ellipsis}
-.cotas-plano{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
-.cotas-plano.lejos{display:none}
-.cotas-plano path{stroke:#1d2125;stroke-width:.55;stroke-opacity:.8;fill:none}
-.cotas-plano text{font-family:var(--f-ui);font-size:4.7px;font-weight:700;fill:#1d2125;stroke:#fff;stroke-width:1.3px;stroke-linejoin:round;paint-order:stroke;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+.cotas-plano{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;--k:1}
+.cotas-plano.lejos .tenue{stroke-opacity:.2}
+/* las cotas del arquitecto: líneas tenues; la medida sale al pasar el mouse o al tocar la línea */
+.cotas-plano .tenue{stroke:#1d2125;stroke-width:calc(var(--k) * .8px);stroke-opacity:.28;fill:none}
+.cotas-plano .toque{stroke:transparent;stroke-width:calc(var(--k) * 16px);fill:transparent;pointer-events:all;cursor:help}
+.cotas-plano .linea,.cotas-plano .puntas{stroke:#1769e0;stroke-width:calc(var(--k) * 2.2px);fill:none;stroke-linecap:round;opacity:0;transition:opacity .12s}
+.cotas-plano text{font-family:var(--f-ui);font-size:calc(var(--k) * 13px);font-weight:800;fill:#0b3d91;stroke:#fff;stroke-width:calc(var(--k) * 4px);stroke-linejoin:round;paint-order:stroke;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .12s;pointer-events:none}
+.cotas-plano.todas text{opacity:.75;font-size:calc(var(--k) * 11px)}
+@media (hover:hover){.cotas-plano .cota:hover .linea,.cotas-plano .cota:hover .puntas,.cotas-plano .cota:hover text{opacity:1}}
+.cotas-plano .cota.ver .linea,.cotas-plano .cota.ver .puntas,.cotas-plano .cota.ver text{opacity:1}
 .mapa .mundo text.et:has(tspan){transition:opacity .15s}
 .mapa.cerca .mundo text.et:has(tspan){opacity:.24;stroke:none}   /* de cerca mandan las cotas, el nombre queda de fondo */
 .barra-mapa>.flot-btn,.barra-mapa>.flot-grupo{flex:none}
