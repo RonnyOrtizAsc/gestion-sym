@@ -21,6 +21,11 @@ const VISTAS = (cual) => [["2d", "2D"], ["3d", "3D"]].map(([k, t]) => `<button d
 const ZOOMS = [1, 1.6, 2.4, 3.4, 5, 8];
 let vistaGuardada = "2d"; try { vistaGuardada = localStorage.getItem("sym-vista") === "3d" ? "3d" : "2d"; } catch (e) {}
 let sinGenteGuardado = false; try { sinGenteGuardado = localStorage.getItem("sym-sin-gente") === "1"; } catch (e) {}
+// Capas al editar (como en AutoCAD): qué se ve mientras se edita. Se recuerdan en este aparato.
+const CAPAS_INI = { techo: false, columnas: true, muebles: true, cotas: true };
+let capasGuardadas = CAPAS_INI; try { capasGuardadas = { ...CAPAS_INI, ...JSON.parse(localStorage.getItem("sym-capas") || "{}") }; } catch (e) {}
+let panelGuardado = true; try { panelGuardado = localStorage.getItem("sym-panel") !== "0"; } catch (e) {}
+const esPC = () => matchMedia("(min-width: 900px) and (hover: hover)").matches;   // compu: panel a la par del plano; celular: hoja de abajo
 let pisoGuardado = "arriba"; try { pisoGuardado = localStorage.getItem("sym-piso") === "abajo" ? "abajo" : "arriba"; } catch (e) {}
 const ui = { hoja: null, piso: pisoGuardado, medir: null, libre: null, pared: null, regla: null,   // medir: "cuarto" o "puntos" mientras se usa la regla del 2D
   vista: vistaGuardada, sinGente: sinGenteGuardado, zoom: 1, sel: null, areaSel: null, moviendo: false,
@@ -28,7 +33,8 @@ const ui = { hoja: null, piso: pisoGuardado, medir: null, libre: null, pared: nu
   prestar: null, verPrestamos: false, perdida: null,
   pz: null,
   modo: null, mas: false, agregar: false,
-  herr: "mano", grosor: { lapiz: 0.15, cortar: 0.6 } };
+  herr: "mano", grosor: { lapiz: 0.15, cortar: 0.6 },
+  capas: capasGuardadas, panel: null };
 // Toques en Receso/Almuerzo: se ve el cambio al instante (aunque el internet esté lento) y no se cuenta doble
 const enCamino = new Set();
 export function marcarAlInstante(id, sale, alm) {
@@ -40,6 +46,7 @@ export function marcarAlInstante(id, sale, alm) {
 let ultimas = {};
 let dibujo = { clave: "", svg: "" };
 const ICONO = {
+  panel: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16M17.5 8h1M17.5 11h1M17.5 14h1"/></svg>`,
   capas: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>`,
   regla: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></svg>`,
   ojo: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
@@ -194,8 +201,9 @@ const borrarSiNo = (txt) => ui.borrar ? `<div class="acts confirma-borrar"><span
 const jbtn = (attr, ico, txt, extra = "") => `<button class="jbtn ${extra}" ${attr}><b aria-hidden="true">${ico}</b>${txt}</button>`;
 // Hoja de lo que se toca en Editar: arriba cómo está, luego tamaño (− valor +), color y lo demás. Todo a un toque.
 // Hoja compacta: nombre + estado siempre; lo demás en pestañas que se abren de una en una (y se pueden cerrar)
-const pestanas = (lista) => `<div class="pestanas" role="tablist">${lista.map(([k, t]) => `<button role="tab" data-sec="${k}" aria-selected="${ui.sec === k}">${t}${ui.sec === k ? " ▴" : " ▾"}</button>`).join("")}</div>`;
-const seccion = (k, html) => (ui.sec === k ? `<div class="sec-cuerpo">${html}</div>` : "");
+let todoAbierto = false, titSec = {};   // en el panel de la compu todo va abierto, sin pestañas
+const pestanas = (lista) => { titSec = Object.fromEntries(lista); return todoAbierto ? "" : `<div class="pestanas" role="tablist">${lista.map(([k, t]) => `<button role="tab" data-sec="${k}" aria-selected="${ui.sec === k}">${t}${ui.sec === k ? " ▴" : " ▾"}</button>`).join("")}</div>`; };
+const seccion = (k, html) => (todoAbierto ? `<div class="sec-cuerpo"><p class="pe-sub">${titSec[k] || ""}</p>${html}</div>` : ui.sec === k ? `<div class="sec-cuerpo">${html}</div>` : "");
 const fila = (txt, val, attr) => `<div class="tam-fila"><span>${txt}</span><button class="btn small" ${attr}="-1" aria-label="${txt}: menos">−</button><b>${val}</b><button class="btn small" ${attr}="1" aria-label="${txt}: más">+</button></div>`;   // attr puede terminar en otro atributo (recibe el ±1)
 const coloresEl = (e) => { const actual = (S.obra?.colores || {})["el:" + e.id];
   return `<div class="colores mini">${COLORES.map(([c, n]) => `<button class="color" data-color-el="${c}" aria-pressed="${actual === c}" title="${n}"><i style="background:${c}"></i></button>`).join("")}
@@ -270,7 +278,7 @@ function hojaElemento(e) {
     ${e.tipo === "grada" ? `<div class="juego" style="margin-top:6px">${jbtn('data-escalon="1"', "＋", "Un escalón más")}${jbtn('data-escalon="-1"', "－", "Un escalón menos")}
       ${jbtn('data-subida="1"', "⟲", "Sube por otro lado")}</div>` : ""}
     ${borrarSiNo(`Borrar ${hoyo ? "este hoyo" : "esto"} del plano`)}
-    ${ui.sec === "mas" ? `<div class="sec-cuerpo"><p class="note pista-puntos"><i class="pt esquina"></i> esquinas: deformar · <i class="pt lado"></i> estirar un lado · <i class="pt centro"></i> mover</p><form class="addrow" id="nomEl"><input id="elNombre" value="${esc(e.nombre || "")}" placeholder="Nombre (ej. Zanja de aguas lluvias)" aria-label="Nombre"><button class="btn">Guardar nombre</button></form></div>` : ""}`;
+    ${todoAbierto || ui.sec === "mas" ? `<div class="sec-cuerpo">${todoAbierto ? `<p class="pe-sub">Más</p>` : ""}<p class="note pista-puntos"><i class="pt esquina"></i> esquinas: deformar · <i class="pt lado"></i> estirar un lado · <i class="pt centro"></i> mover</p><form class="addrow" id="nomEl"><input id="elNombre" value="${esc(e.nombre || "")}" placeholder="Nombre (ej. Zanja de aguas lluvias)" aria-label="Nombre"><button class="btn">Guardar nombre</button></form></div>` : ""}`;
 }
 function hojaAgregar() {
   return `<div class="hoja-h"><div class="grow"><b>¿Qué vas a agregar?</b><small>Aparece en el centro de la pantalla. Después lo estiras y lo deformas con los dedos.</small></div>
@@ -411,10 +419,26 @@ export function render(V, { hacer, redibujar }) {
     <button class="accion pausa almuerzo ${alm ? "on" : ""}" id="hudAlmuerzo" aria-pressed="${alm}">${ICONO.comida}
       <b>${alm ? "Terminar almuerzo" : "Almuerzo"}</b><small>${alm ? (nAlm ? `${nAlm} afuera` : "Toca a quien sale") : nAlm ? `${nAlm} almorzando` : "1 hora"}</small></button>
   </div>`;
+  // Panel de edición (compu): capas arriba y, abajo, las medidas y opciones de lo que se tocó, todo abierto
+  const pc = esPC(), panelAbierto = ui.editar && (ui.panel ?? (pc && panelGuardado));
+  todoAbierto = false;
+  const H = ui.editar && ui.pz ? ["Pieza del plano", () => hojaPieza()] : ui.prestar ? ["Prestar", () => hojaPrestar()] : ui.verPrestamos ? ["Préstamos", () => hojaPrestamos()]
+    : ui.nuevo ? ["Agregar", () => hojaNuevo()] : ui.editar && ui.agregar ? ["Agregar", () => hojaAgregar()] : ui.editar && ui.parte ? ["Pintar", () => hojaParte(ui.parte)]
+    : ui.editar && elSel ? ["Elemento", () => hojaElemento(elSel)] : ui.editar && aSel ? ["Área", () => hojaEditarArea(aSel)]
+    : (w && !ui.moviendo) || (aSel && !ui.moviendo) ? ["Detalle", () => (w ? hojaTrabajador(w) : hojaArea(aSel))] : null;
+  const enPanel = panelAbierto && pc && H && ui.editar && !ui.prestar && !ui.verPrestamos;
+  const C = ui.capas, CAPAS = es3d ? [["techo", "Techos"], ["columnas", "Columnas"], ["muebles", "Muebles y carros"]] : [["muebles", "Muebles y carros"], ["cotas", "Cotas"]];
+  const PANEL = panelAbierto ? `<aside class="panel-edit" aria-label="Panel de edición">
+      <p class="pe-tit">Capas</p>
+      ${CAPAS.map(([k, t]) => `<button class="pe-capa" data-capa="${k}" role="switch" aria-checked="${!!C[k]}"><span>${t}</span><i></i></button>`).join("")}
+      ${pc ? `<p class="pe-tit">Propiedades</p>${enPanel ? (todoAbierto = true, H[1]()) : `<p class="note pe-vacio">Toca algo del plano para ver sus medidas y cambiarlas aquí.</p>`}` : ""}
+    </aside>` : "";
+  todoAbierto = false;
   const BARRA_MAPA = `<div class="barra-mapa">
       <div class="flot-grupo">${ui.editar ? `<button class="flot-btn on" id="hudEditar">✓<span>Listo</span></button>` : `<button class="flot-btn icono" id="hudEditar" aria-label="Editar el plano" title="Editar el plano">${ICONO.lapiz}</button>`}
         ${ui.editar ? `<button class="flot-btn icono" id="hudDeshacer" aria-label="Deshacer lo último" title="Deshacer (Ctrl+Z)" ${puedeDeshacer() ? "" : "disabled"}>${ICONO.deshacer}</button>
-          <button class="flot-btn icono" id="hudRehacer" aria-label="Rehacer" title="Rehacer (Ctrl+Y)" ${puedeRehacer() ? "" : "disabled"}>${ICONO.rehacer}</button>` : ""}</div>
+          <button class="flot-btn icono" id="hudRehacer" aria-label="Rehacer" title="Rehacer (Ctrl+Y)" ${puedeRehacer() ? "" : "disabled"}>${ICONO.rehacer}</button>
+          <button class="flot-btn icono ${panelAbierto ? "on" : ""}" id="panelBtn" aria-pressed="${panelAbierto}" aria-label="${panelAbierto ? "Cerrar el panel" : "Abrir el panel: capas y medidas"}" title="Panel: capas y medidas">${ICONO.panel}</button>` : ""}</div>
       <div class="flot-grupo">${es3d ? "" : `<button class="flot-btn icono ${ui.piso === "abajo" ? "on" : ""}" id="verAbajo" aria-pressed="${ui.piso === "abajo"}" aria-label="${ui.piso === "abajo" ? "Volver a la planta de arriba" : "Ver la planta de abajo: bodega y sótano"}" title="${ui.piso === "abajo" ? "Planta de arriba" : "Planta de abajo (bodega y sótano)"}">${ICONO.capas}</button>`}${ui.editar ? "" : `<button class="flot-btn icono ${ui.sinGente ? "on" : ""}" id="verGente" aria-pressed="${ui.sinGente}" aria-label="${ui.sinGente ? "Mostrar a los trabajadores" : "Ocultar a los trabajadores y ver solo el plano"}" title="${ui.sinGente ? "Mostrar trabajadores" : "Solo el plano"}">${ui.sinGente ? ICONO.ojoNo : ICONO.ojo}</button>`}
       <div class="seg mini flot-vista" role="group" aria-label="Vista">${VISTAS(es3d ? "3d" : "2d")}</div></div>
     </div>`;
@@ -443,7 +467,7 @@ export function render(V, { hacer, redibujar }) {
   <div class="mapa-caja">
   ${es3d ? `<div class="escena" id="escena"><p class="cargando">Levantando la obra en 3D…</p></div>`
   : `<div class="mapa-scroll ${ui.zoom > 1 ? "acercado" : ""}" id="mapaScroll">
-    <div class="mapa z${Math.min(3, ZOOMS.indexOf(ui.zoom))} ${ui.moviendo ? "moviendo" : ""} ${receso ? "en-receso" : ""} ${ui.editar ? "editando" : ""}" style="width:${ui.zoom * 100}%;aspect-ratio:${prop}">
+    <div class="mapa z${Math.min(3, ZOOMS.indexOf(ui.zoom))} ${ui.editar && !C.muebles ? "sin-muebles" : ""} ${ui.editar && !C.cotas ? "sin-cotas" : ""} ${ui.moviendo ? "moviendo" : ""} ${receso ? "en-receso" : ""} ${ui.editar ? "editando" : ""}" style="width:${ui.zoom * 100}%;aspect-ratio:${prop}">
       ${dibujo.svg}
       ${S.areas.map((a) => { const n = conArea.filter((x) => x.area_id === a.id).length;
         const nombre = a.es_receso ? a.uso_actual || "Zona de receso" : a.nombre;
@@ -462,21 +486,13 @@ export function render(V, { hacer, redibujar }) {
       ${ui.medir && !ui.nuevo && !ui.moviendo ? `<div class="captura medir" id="captura"></div>` : ui.nuevo?.tipo || ui.punta || ui.hueco || (ui.moviendo && ui.sel) || (ui.editar && DIBUJA.has(ui.herr)) ? `<div class="captura ${ui.moviendo ? "mover" : ""} ${ui.editar && DIBUJA.has(ui.herr) ? "dibujar " + ui.herr : ""}" id="captura"></div>` : ""}
     </div>
   </div>`}
-  ${FLOTANTES}</div>
+  ${FLOTANTES}${PANEL}</div>
   <div class="section" style="margin-top:12px">${resumen()}</div>
   ${sinArea.length ? `<div class="bandeja"><p class="eyebrow">Sin lugar en el plano (${sinArea.length})</p><div class="chips">${sinArea.map(chipPersona).join("")}</div>
     ${receso ? "" : `<p class="note">Toca a alguien y luego “Mover de área”, o toca un área del mapa para asignar gente.</p>`}</div>` : ""}
   ${!zr && descansando.length ? `<div class="bandeja rest"><p class="eyebrow">En receso</p><div class="chips">${descansando.map(chipPersona).join("")}</div></div>` : ""}
   ${ui.editar ? "" : `<section class="plan-dia" id="planDia" aria-label="Plan del día"></section>`}
-  ${ui.editar && ui.pz ? `<div class="hoja" role="dialog" aria-label="Pieza del plano">${hojaPieza()}</div>`
-    : ui.prestar ? `<div class="hoja" role="dialog" aria-label="Prestar">${hojaPrestar()}</div>`
-    : ui.verPrestamos ? `<div class="hoja" role="dialog" aria-label="Préstamos">${hojaPrestamos()}</div>`
-    : ui.nuevo ? `<div class="hoja" role="dialog" aria-label="Agregar">${hojaNuevo()}</div>`
-    : ui.editar && ui.agregar ? `<div class="hoja" role="dialog" aria-label="Agregar">${hojaAgregar()}</div>`
-    : ui.editar && ui.parte ? `<div class="hoja" role="dialog" aria-label="Pintar">${hojaParte(ui.parte)}</div>`
-    : ui.editar && elSel ? `<div class="hoja" role="dialog" aria-label="Elemento">${hojaElemento(elSel)}</div>`
-    : ui.editar && aSel ? `<div class="hoja" role="dialog" aria-label="Área">${hojaEditarArea(aSel)}</div>`
-    : (w && !ui.moviendo) || (aSel && !ui.moviendo) ? `<div class="hoja" role="dialog" aria-label="Detalle">${w ? hojaTrabajador(w) : hojaArea(aSel)}</div>` : ""}`;
+  ${H && !enPanel ? `<div class="hoja" role="dialog" aria-label="${H[0]}">${H[1]()}</div>` : ""}`;
 
   // ---- Qué pasa al tocar ----
   const tocarPersona = (id) => {
@@ -564,7 +580,7 @@ export function render(V, { hacer, redibujar }) {
       const cont = V.querySelector("#escena"); if (!cont) return;
       cont.querySelector(".cargando")?.remove();
       if (ui.irSotano) { ui.irSotano = false; setTimeout(() => m.entrar(), 0); }   // desde el 2D: tocar el sótano lo abre en 3D por dentro
-      m.montar(cont, { colores: S.obra?.colores || {}, dibujo: ui.editar && DIBUJA.has(ui.herr) ? { tipo: ui.herr, grosor: ui.grosor[ui.herr] || 0.3 } : null, svg: dibujo.svg, clave: dibujo.clave, areas: S.areas, elementos: S.elementos, piezas: S.piezas, personas, editar: ui.editar && !ui.nuevo && !ui.punta && !ui.hueco, seleccion: ui.pz?.grupo, asas: specAsas(asasActuales()) || (ui.inicio ? [ui.inicio, ui.inicio] : null), handlers: {
+      m.montar(cont, { colores: S.obra?.colores || {}, dibujo: ui.editar && DIBUJA.has(ui.herr) ? { tipo: ui.herr, grosor: ui.grosor[ui.herr] || 0.3 } : null, svg: dibujo.svg, clave: dibujo.clave, areas: S.areas, elementos: S.elementos, piezas: S.piezas, personas, editar: ui.editar && !ui.nuevo && !ui.punta && !ui.hueco, capas: ui.capas, seleccion: ui.pz?.grupo, asas: specAsas(asasActuales()) || (ui.inicio ? [ui.inicio, ui.inicio] : null), handlers: {
         asaMueve: (idx, x, y) => { const A = asasActuales(); return A ? moverAsa(A, idx, x, y) : null; },
         asaSuelta: (idx, x, y) => { const A = asasActuales(); if (!A) return; const m = moverAsa(A, idx, x, y); soltarAsa(A, A.f ? m.pts : m.ab); },
         elemento: (id, hk, q, parte) => { if (!ui.editar || ui.hueco || ui.punta || !S.elementos.some((x) => x.id === id)) return false; ui.parte = null; tocarElemento(id, hk, q, parte);
@@ -1004,6 +1020,8 @@ export function render(V, { hacer, redibujar }) {
   $$("[data-vista]").forEach(ponerVista);
   $$("[data-w]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); if (b.dataset.solto) return; tocarPersona(b.dataset.w); }));
   $$("[data-cerrar]").forEach((b) => (b.onclick = cerrar));
+  $$("[data-capa]").forEach((b) => (b.onclick = () => { const k = b.dataset.capa; ui.capas = { ...ui.capas, [k]: !ui.capas[k] }; try { localStorage.setItem("sym-capas", JSON.stringify(ui.capas)); } catch (e) {} redibujar(); }));
+  $$("#panelBtn").forEach((b) => (b.onclick = () => { const abierto = b.getAttribute("aria-pressed") === "true"; ui.panel = !abierto; if (esPC()) try { localStorage.setItem("sym-panel", abierto ? "0" : "1"); } catch (e) {} redibujar(); }));
   $$("[data-cancelar-mover]").forEach((b) => (b.onclick = () => { ui.moviendo = false; redibujar(); }));
   // Actividad del trabajador
   const fa = V.querySelector("#formAct");

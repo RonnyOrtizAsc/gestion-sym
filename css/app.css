@@ -644,3 +644,35 @@ nav.tabs a[hidden]{display:none}
 .barra-mapa>.flot-btn,.barra-mapa>.flot-grupo{flex:none}
 .barra-mapa .flot-btn.icono{min-width:44px}
 .barra-mapa>span+.flot-vista{flex:0 0 124px}
+
+/* Panel de edición (tipo AutoCAD, pero sencillo): capas + propiedades de lo tocado */
+.panel-edit{position:absolute;top:10px;left:10px;z-index:6;width:292px;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 6px 20px rgba(0,0,0,.14);padding:10px 12px 12px;font-size:13px}
+.panel-edit .pe-tit{margin:6px 0 4px;font:700 10.5px/1 Manrope,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.panel-edit .pe-tit:not(:first-child){margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.pe-capa{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 2px;background:none;border:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.pe-capa i{width:30px;height:18px;border-radius:9px;background:#c9ccd0;position:relative;transition:background .15s;flex:none}
+.pe-capa i::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.pe-capa[aria-checked="true"] i{background:var(--sym-verde,#0f6a3c)}
+.pe-capa[aria-checked="true"] i::after{transform:translateX(12px)}
+.pe-capa[aria-checked="false"] span{color:var(--muted)}
+.panel-edit .pe-vacio{margin:4px 0 0}
+.panel-edit .pe-sub{margin:12px 0 4px;font-weight:700;font-size:12px;color:var(--muted)}
+.panel-edit .hoja-h b{font-size:14px}
+.panel-edit .hoja-h .x{width:28px;height:28px;font-size:16px}
+.panel-edit .sec-cuerpo{margin:0;padding:0;border:0;background:none}
+.panel-edit .tam-fila{gap:6px}
+.panel-edit .juego{grid-template-columns:repeat(3,1fr)}
+.panel-edit .jbtn{padding:6px 4px;font-size:11.5px}
+.panel-edit .chips{gap:4px}
+.panel-edit .chip{padding:4px 9px;font-size:12px}
+.panel-edit .addrow input{min-width:0}
+.mapa.sin-muebles .dwg{display:none}
+.mapa.sin-cotas .cotas-plano{display:none}
+@media (max-width:899px),(hover:none){.panel-edit{width:200px;padding:8px 10px}}
+.panel-edit .tam-fila{grid-template-columns:58px 34px 1fr 34px}
+.panel-edit .tam-fila .btn{min-height:32px;font-size:17px}
+.panel-edit .jbtn{min-height:48px}.panel-edit .jbtn b{font-size:17px}
+@media (max-width:430px){.barra-mapa{gap:4px}.barra-mapa .flot-grupo{gap:4px}.barra-mapa .flot-btn.icono{width:38px;height:40px;min-width:38px}
+  .barra-mapa .flot-btn.on:not(.icono){padding:0 10px}.barra-mapa .flot-vista{min-width:0}.barra-mapa .flot-vista button{min-width:40px}}

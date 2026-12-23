@@ -998,7 +998,7 @@ const TECHOS_OESTE = [
   { c: { x0: 136, y0: 273, x1: 236, y1: 485 }, t: "agua", baja: "o", pend: 0.05, alto: 3.8 },   // marquesina junto al boulevard (foto 5)
 ];
 function techosOeste() {
-  const g = new THREE.Group(); g.userData.techo = true; const est = new THREE.Group();   // postes: siempre a la vista
+  const g = new THREE.Group(); g.userData.techo = true; const est = new THREE.Group(); est.userData.estructura = true;   // postes: siempre a la vista
   const lam = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, metalness: 0.45, roughness: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false });
   const blanco = matE(0xeeeeea), rojo = matE(0xb8352b), m2 = (u) => u * 0.056;
   for (const r of TECHOS_OESTE) {
@@ -1201,12 +1201,12 @@ function estructuraTaller(base) {
   const concretoT = new THREE.MeshStandardMaterial({ color: 0x92958f, roughness: 0.95 }); concretoT.userData = { clave: "columnas-concreto-taller", nombre: "Columnas de concreto del taller" };
   for (const [cx, cy] of COLUMNAS_TALLER) {   // columnas delgadas de acero
     const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, alto = y - b;
-    const este = cx === 1331, col = new THREE.Mesh(new THREE.BoxGeometry(este ? 0.8 : 0.45, alto, este ? 0.8 : 0.45), este ? concretoT : perla); col.position.set(v.x, b + alto / 2, v.z); col.castShadow = true; E.edificios.add(col);   // las columnas se ven también al editar
+    const este = cx === 1331, col = new THREE.Mesh(new THREE.BoxGeometry(este ? 0.8 : 0.45, alto, este ? 0.8 : 0.45), este ? concretoT : perla); col.position.set(v.x, b + alto / 2, v.z); col.castShadow = true; col.userData.estructura = true; E.edificios.add(col);   // las columnas se ven también al editar
   }
   const baseAm = new THREE.MeshStandardMaterial({ color: 0xe8a81c, roughness: 0.6 }); baseAm.userData = { clave: "base-columnas-taller", nombre: "Base amarilla de las columnas del taller" };
   for (const [cx, cy] of COLUMNAS_TALLER) {   // los primeros 1.5 m, amarillos (fotos 15-dic); las del este son de concreto y no llevan
     if (cx === 1331) continue;
-    const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5 * M, 0.5), baseAm); m.position.set(v.x, b + 0.75 * M, v.z); E.edificios.add(m);
+    const v = aEscena(cx, cy), b = E.altura(cx, cy) * M, m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5 * M, 0.5), baseAm); m.position.set(v.x, b + 0.75 * M, v.z); m.userData.estructura = true; E.edificios.add(m);
   }
   // Techos según G-01: franja oeste (941–1085) cae al 2% hacia el oeste; franja este (1192–1331) al 3% hacia el este;
   // el centro (1085–1192) va levantado: paredes cortas abiertas (entra luz y aire) y encima dos aguas al 21% con cumbrera en x 1138.
@@ -1943,7 +1943,7 @@ function ponerEdificios(areas, elementos = [], piezas = {}) {
 // Si el área donde están está por construir van en azul transparente (como las paredes que faltan); en proceso, ocre.
 const COLORES_CARRO = [0xf2f3f4, 0x9aa1a8, 0x2b2f33, 0xb3261e, 0xc8ccd0, 0x1f3d6b];
 function mueblesDWG(areas) {
-  const g = new THREE.Group(), partes = new Map();
+  const g = new THREE.Group(), partes = new Map(); g.userData.muebles = true;
   const zonas = areas.filter((a) => !a.es_receso && (a.nombre || "").trim()).map((a) => { const c = caja(a); return { e: a.estado || "existe", ...c, s: (c.x1 - c.x0) * (c.y1 - c.y0) }; }).sort((p, q) => p.s - q.s);
   const estadoEn = (x, y) => (zonas.find((z) => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1) || { e: "existe" }).e;
   const MATS = {};
@@ -2230,7 +2230,7 @@ function animar() {
 }
 
 // Pone la escena dentro del contenedor y la actualiza con los datos actuales
-export function montar(contenedor, { dibujo = null, colores = null, svg, clave, areas, elementos, piezas, personas, handlers, editar = false, seleccion = null, asas = null }) {
+export function montar(contenedor, { dibujo = null, colores = null, svg, clave, areas, elementos, piezas, personas, handlers, editar = false, seleccion = null, asas = null, capas = null }) {
   if (!E) crear();
   E.handlers = handlers; E.dibujo = dibujo; E.colores = colores || {}; E.elementos = elementos;
   contenedor.appendChild(E.renderer.domElement); contenedor.appendChild(E.tip); contenedor.appendChild(E.cielo.brujula); E.tip.hidden = true; E.cielo.ultimo = 0;
@@ -2240,7 +2240,10 @@ export function montar(contenedor, { dibujo = null, colores = null, svg, clave, 
   else if (E.coloresUlt !== JSON.stringify(E.colores)) { E.coloresUlt = JSON.stringify(E.colores); prepararColores(); }   // solo cambió un color
   // Editando: sin techos (para ver las paredes) y con la pieza elegida resaltada
   E.editar = editar; E.gente.visible = !editar; E.renderer.domElement.style.cursor = "";
-  E.edificios.traverse((o) => { if (o.userData.techo) o.visible = !editar; });   // también techos dentro de grupos (casita del comedor)
+  // Capas (panel de edición): al editar, cada quien decide si ve techos, columnas y muebles. Sin editar se ve todo.
+  const ver = (k, def) => !editar || (capas ? !!capas[k] : def);
+  E.edificios.traverse((o) => { const u = o.userData;   // también techos dentro de grupos (casita del comedor)
+    if (u.techo) o.visible = ver("techo", false); else if (u.estructura) o.visible = ver("columnas", true); else if (u.muebles) o.visible = ver("muebles", true); });
   resaltar(E.hover, null, "hovKey");
   resaltar(E.marcado, editar && seleccion?.length ? seleccion : null, "selKey");
   ponerAsas(asas);
