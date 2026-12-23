@@ -35,7 +35,7 @@ export function vistaPiso(S, piso) {
       <path d="M${PORTON_BODEGA.x0} ${PORTON_BODEGA.y}H${PORTON_BODEGA.x1}" stroke="#fbe3c8" stroke-width="5"/><path d="M${PORTON_BODEGA.x0} ${PORTON_BODEGA.y + 2}H${PORTON_BODEGA.x1}" stroke="#6c5a3d" stroke-width="1.4" stroke-dasharray="4 2"/>
       ${rot2("PORTÓN", (PORTON_BODEGA.x0 + PORTON_BODEGA.x1) / 2, 733, 5)}${rot2("BODEGA", 764, 806, 12)}${rot2("(RECESO)", 764, 819, 8)}`;
   const els = S.elementos.filter((e) => elementoVisible(e, piso)).map((e) => huecosDePiso(e, piso));
-  return dibujarObra(S.areas, els, piezasDePiso(S.piezas, piso), { sinReceso: true, encima });
+  return dibujarObra(S.areas, els, piezasDePiso(S.piezas, piso), { sinReceso: true, encima, piso });
 }
 export function huecosDePiso(e, piso) {   // ventanas y puertas de la bodega: las altas son de arriba, las bajas de abajo
   if (!piso || e.material !== "caseta" || !e.huecos?.length) return e;

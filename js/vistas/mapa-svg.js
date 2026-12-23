@@ -4,6 +4,7 @@
 // Unidades: el mapa mide 1388 × 1520 (desde la línea M1 hasta la calle); áreas y elementos vienen en %.
 import { esc } from "../util.js";
 import TRAZO from "../planos/automall-ar01.js";
+import DWG from "../planos/dwg-final.js";
 import { esquinas, centro, medidasFigura, nEscalones } from "./figuras.js";
 
 export const ANCHO = 1388, ALTO = 1520;
@@ -317,10 +318,43 @@ export function dibujarObra(areas, elementos = [], piezas = {}, piso = {}) {
   ${zonas.map((z) => z.a.tipo === "rampa" && !z.a.es_receso ? rampa(z.X + 2, z.Y + 2, z.W - 4, z.H - 4) : `<rect x="${z.X + 2}" y="${z.Y + 2}" width="${z.W - 4}" height="${z.H - 4}" fill="${z.a.es_receso ? "#fbe3c8" : C.tinte[z.a.tipo] || C.lote}"/>
 `).join("")}
   ${trazo}
+  ${piso.sinDWG ? "" : capaDWG(areas, piso.piso)}
   ${(elementos || []).map(elemento).join("")}
   ${piso.encima || ""}
   ${zonas.filter((z) => !(z.a.es_receso && piso.sinReceso)).filter((z) => z.a.es_receso || (z.a.nombre || "").trim()).map((z) => etiqueta(z.a.es_receso ? z.a.uso_actual || "Bodega (receso)" : z.a.nombre, z.X, z.Y, z.W, z.H, false)).join("")}
 </svg>`;
+}
+
+// ---------- Planta final del arquitecto (DWG): muebles, puertas, ventanas, carros y árboles ----------
+// Se pinta según el área donde cae: si el área está por construir, azul transparente; en proceso, ocre; si ya existe, gris.
+// En la planta de abajo no sale lo que está encima de la bodega y del sótano.
+const ZONAS2 = [{ x0: 722, y0: 713, x1: 807, y1: 912 }, { x0: 929, y0: 711, x1: 1257, y1: 905 }];
+const subtrazos = (d) => d.split("M").filter(Boolean).map((t) => { const v = t.match(/-?\d+\.?\d*/g).map(Number); return { d: "M" + t, x: v[0], y: v[1] }; });
+const SUB = { muebles: subtrazos(DWG.muebles), puertas: subtrazos(DWG.puertas), ventanas: subtrazos(DWG.ventanas) };
+let cacheDWG = { clave: null, svg: "" };
+const COLOR_DWG = { existe: { muebles: "#8d939a", puertas: "#5f666d", ventanas: "#5a8fb0" }, en_proceso: { muebles: "#c48a2c", puertas: "#b26b00", ventanas: "#b26b00" }, falta: { muebles: "#1f6fd6", puertas: "#1f6fd6", ventanas: "#1f6fd6" } };
+export function capaDWG(areas, piso) {
+  const clave = piso + "|" + areas.map((a) => [a.x, a.y, a.w, a.h, a.estado]).join(";");
+  if (cacheDWG.clave === clave) return cacheDWG.svg;
+  const zonas = areas.filter((a) => !a.es_receso && (a.nombre || "").trim()).map((a) => ({ e: a.estado || "existe", ...px(a) })).sort((p, q) => p.W * p.H - q.W * q.H);
+  const estado = (x, y) => (zonas.find((z) => dentro(x, y, z)) || { e: "existe" }).e;
+  const oculto = (x, y) => piso === "abajo" && ZONAS2.some((z) => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1);
+  const capas = [];
+  for (const [k, ancho] of [["muebles", 0.9], ["puertas", 1], ["ventanas", 1.3]]) {
+    const por = {};
+    for (const t of SUB[k]) if (!oculto(t.x, t.y)) (por[estado(t.x, t.y)] ||= []).push(t.d);
+    for (const [e, ds] of Object.entries(por)) capas.push(`<path class="dwg-${k}" fill="none" stroke="${(COLOR_DWG[e] || COLOR_DWG.existe)[k]}" stroke-width="${ancho}"${e === "falta" ? ' stroke-opacity=".6"' : ""} stroke-linecap="round" stroke-linejoin="round" d="${ds.join("")}"/>`);
+  }
+  // carros (de su caja: carrocería redondeada, vidrios) y árboles
+  const objs = DWG.objetos.filter(([t, x, y]) => (t === "carro" || t === "arbol") && !oculto(x, y)).map(([t, x, y, L, W, g]) => {
+    const l = L / M, w = W / M, e = estado(x, y), az = e === "falta";
+    if (t === "arbol") return `<circle cx="${x}" cy="${y}" r="${(l / 2).toFixed(1)}" fill="#7fa95a" fill-opacity=".35" stroke="#5f8f3e" stroke-width=".8"/>`;
+    const col = az ? "#1f6fd6" : "#7d848b";
+    return `<g transform="translate(${x} ${y}) rotate(${g})"><rect x="${(-l / 2).toFixed(1)}" y="${(-w / 2).toFixed(1)}" width="${l.toFixed(1)}" height="${w.toFixed(1)}" rx="${(w * 0.28).toFixed(1)}" fill="${az ? "#1f6fd6" : "#e9ebed"}" fill-opacity="${az ? 0.12 : 0.9}" stroke="${col}" stroke-width=".9"/>`
+      + `<rect x="${(-l * 0.2).toFixed(1)}" y="${(-w * 0.4).toFixed(1)}" width="${(l * 0.42).toFixed(1)}" height="${(w * 0.8).toFixed(1)}" rx="${(w * 0.18).toFixed(1)}" fill="${az ? "none" : "#cfd4d9"}" stroke="${col}" stroke-width=".6"/></g>`;
+  }).join("");
+  cacheDWG = { clave, svg: `<g class="dwg">${capas.join("")}${objs}</g>` };
+  return cacheDWG.svg;
 }
 
 // ---------- Medidas (para el globito al pasar el mouse) ----------

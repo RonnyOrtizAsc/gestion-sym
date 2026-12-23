@@ -2,6 +2,8 @@
 // y cada trabajador como un muñequito con casco que camina a su área (o a la bodega en el receso).
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import DWG from "../planos/dwg-final.js";
 import { sol as posSol, luna as posLuna, direccion, ambiente, NORTE_PLANO } from "./cielo.js";
 import { esquinas, centro as centroFig, altoDe, ALTO_MURO, altoMuroDe, ALTO_VIDRIO, esZona, nEscalones } from "./figuras.js";
 import { pisoDe, PLANTAS } from "./cotas.js";
@@ -1922,6 +1924,7 @@ function ponerEdificios(areas, elementos = [], piezas = {}) {
     E.edificios.add(figura3d(e));
   }
   E.altura = terreno;
+  E.edificios.add(mueblesDWG(areas));
   // Árboles del boulevard (a nivel de calle)
   const tronco = new THREE.MeshLambertMaterial({ color: 0x7a5a3a }), copa = new THREE.MeshLambertMaterial({ color: 0x5f8f3e }), yc = CALLE * M;
   for (let i = 0; i < 12; i++) {
@@ -1932,6 +1935,65 @@ function ponerEdificios(areas, elementos = [], piezas = {}) {
   E.edificios.add(rielTaller());
   partirLargos();
   prepararColores();
+}
+
+// ---------- Muebles de la planta final del arquitecto (DWG 19-nov) ----------
+// Escritorios, mesas, sillas, sofás, inodoros, lavamanos, urinarios, carros y árboles, cada uno con sus medidas reales.
+// Si el área donde están está por construir van en azul transparente (como las paredes que faltan); en proceso, ocre.
+const COLORES_CARRO = [0xf2f3f4, 0x9aa1a8, 0x2b2f33, 0xb3261e, 0xc8ccd0, 0x1f3d6b];
+function mueblesDWG(areas) {
+  const g = new THREE.Group(), partes = new Map();
+  const zonas = areas.filter((a) => !a.es_receso && (a.nombre || "").trim()).map((a) => { const c = caja(a); return { e: a.estado || "existe", ...c, s: (c.x1 - c.x0) * (c.y1 - c.y0) }; }).sort((p, q) => p.s - q.s);
+  const estadoEn = (x, y) => (zonas.find((z) => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1) || { e: "existe" }).e;
+  const MATS = {};
+  const mat = (clave, estado) => {
+    const k = estado === "falta" ? "falta" : estado === "en_proceso" ? "proceso" : clave;
+    if (!MATS[k]) MATS[k] = k === "falta" ? new THREE.MeshStandardMaterial({ color: 0x3f86e0, transparent: true, opacity: 0.32, depthWrite: false })
+      : k === "proceso" ? new THREE.MeshStandardMaterial({ color: 0xc98a2c, transparent: true, opacity: 0.6 })
+      : clave.startsWith("carro") ? new THREE.MeshStandardMaterial({ color: COLORES_CARRO[+clave.slice(5)] ?? 0xc8ccd0, roughness: 0.35, metalness: 0.55 })
+      : new THREE.MeshStandardMaterial({ color: { madera: 0xb08a5e, tablero: 0xe9e6df, oscuro: 0x2f3337, tela: 0x5d6873, loza: 0xf4f4f2, vidrio: 0x24313d, llanta: 0x161718, tronco: 0x7a5a3a, copa: 0x5f8f3e, metal: 0x9aa3ab }[clave] ?? 0xcccccc, roughness: clave === "loza" ? 0.25 : 0.75, metalness: clave === "metal" ? 0.5 : 0 });
+    MATS[k].userData.sinColor = true;   // los muebles del plano no se pintan a mano
+    return MATS[k];
+  };
+  const S = M;   // metros → escena
+  // pieza: caja de (w, h, d) metros con centro local (x, y, z) metros; el objeto gira ang y va en (cx, base, cz)
+  const pieza = (m, geo, x, y, z, ang, cx, base, cz) => {
+    const mtx = new THREE.Matrix4().makeTranslation(x * S, y * S, z * S).premultiply(new THREE.Matrix4().makeRotationY(ang)).premultiply(new THREE.Matrix4().makeTranslation(cx, base, cz));
+    const gg = geo.clone().applyMatrix4(mtx); (partes.get(m) || partes.set(m, []).get(m)).push(gg);
+  };
+  const B = (w, h, d) => new THREE.BoxGeometry(Math.max(0.01, w) * S, Math.max(0.01, h) * S, Math.max(0.01, d) * S);
+  let nCarro = 0;
+  for (const [t, x, y, L, W, gdeg] of DWG.objetos) {
+    const e = estadoEn(x, y), p = aEscena(x, y), ang = -gdeg * Math.PI / 180;
+    const arriba = x > PLANTAS[0].x0 && x < PLANTAS[0].x1 && y > PLANTAS[0].y0 && y < PLANTAS[0].y1;
+    const base = (arriba ? ARRIBA * EXAGERA : E.altura(x, y)) * M;
+    const P = (m, w, h, d, lx, ly, lz) => pieza(mat(m, e), B(w, h, d), lx, ly, lz, ang, p.x, base, p.z);
+    if (t === "escritorio" || t === "mesa") {
+      const alto = t === "mesa" && Math.min(L, W) > 1.2 ? 0.76 : 0.75;
+      P("tablero", L, 0.04, W, 0, alto - 0.02, 0);
+      if (t === "escritorio") { for (const s of [-1, 1]) P("oscuro", 0.04, alto - 0.04, W * 0.9, s * (L / 2 - 0.03), (alto - 0.04) / 2, 0); P("oscuro", L - 0.1, 0.35, 0.02, 0, alto - 0.25, -W / 2 + 0.06); }
+      else for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("metal", 0.05, alto - 0.04, 0.05, sx * (L / 2 - 0.08), (alto - 0.04) / 2, sz * (W / 2 - 0.08));
+    } else if (t === "silla") {
+      const s = Math.min(0.5, Math.max(0.42, Math.min(L, W)));
+      P("tela", s, 0.07, s, 0, 0.45, 0); P("tela", s, 0.42, 0.06, 0, 0.7, -s / 2 + 0.03); P("metal", 0.05, 0.42, 0.05, 0, 0.21, 0); P("metal", s * 0.9, 0.03, 0.06, 0, 0.03, 0); P("metal", 0.06, 0.03, s * 0.9, 0, 0.03, 0);
+    } else if (t === "sofa") {
+      P("tela", L, 0.42, W, 0, 0.21, 0); P("tela", L, 0.42, W * 0.22, 0, 0.63, -W / 2 + W * 0.11); for (const s of [-1, 1]) P("tela", L * 0.1, 0.22, W, s * (L / 2 - L * 0.05), 0.53, 0);
+    } else if (t === "inodoro") {
+      const w = Math.min(L, W), d = Math.max(L, W); P("loza", w * 0.8, 0.4, d * 0.65, 0, 0.2, d * 0.1); P("loza", w * 0.9, 0.35, d * 0.25, 0, 0.6, -d * 0.35);
+    } else if (t === "lavamanos") {
+      P("loza", L, 0.06, W, 0, 0.84, 0); P("loza", L * 0.3, 0.8, W * 0.3, 0, 0.4, -W * 0.2);
+    } else if (t === "urinario") {
+      P("loza", Math.min(L, 0.4), 0.6, Math.min(W, 0.35), 0, 0.75, 0);
+    } else if (t === "carro") {
+      const k = "carro" + (nCarro++ % COLORES_CARRO.length);
+      P(k, L, 0.62, W, 0, 0.52, 0); P(k, L * 0.52, 0.5, W * 0.88, -L * 0.04, 1.06, 0); P("vidrio", L * 0.5, 0.42, W * 0.9, -L * 0.04, 1.06, 0);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("llanta", 0.62, 0.62, 0.22, sx * L * 0.32, 0.31, sz * (W / 2 - 0.1));
+    } else if (t === "arbol") {
+      P("tronco", 0.25, 2.2, 0.25, 0, 1.1, 0); P("copa", L * 0.8, L * 0.55, L * 0.8, 0, 2.2 + L * 0.27, 0);
+    }
+  }
+  for (const [m, geos] of partes) { const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.castShadow = !m.transparent; mesh.receiveShadow = true; mesh.userData.dwg = true; g.add(mesh); }
+  g.userData.muebles = true; return g;
 }
 
 // Riel negro nuevo por dentro de la pared oeste del taller (fotos 24-nov): tubo cuadrado negro a ~3 m, separado ~0.6 m de la
