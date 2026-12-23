@@ -1944,15 +1944,16 @@ function ponerEdificios(areas, elementos = [], piezas = {}) {
 const COLORES_CARRO = [0xf2f3f4, 0x9aa1a8, 0x2b2f33, 0xb3261e, 0xc8ccd0, 0x1f3d6b];
 function mueblesDWG(areas) {
   const g = new THREE.Group(), partes = new Map(); g.userData.muebles = true;
-  const zonas = areas.filter((a) => !a.es_receso && (a.nombre || "").trim()).map((a) => { const c = caja(a); return { e: a.estado || "existe", ...c, s: (c.x1 - c.x0) * (c.y1 - c.y0) }; }).sort((p, q) => p.s - q.s);
-  const estadoEn = (x, y) => (zonas.find((z) => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1) || { e: "existe" }).e;
+  const zonas = areas.filter((a) => !a.es_receso && (a.nombre || "").trim()).map((a) => { const c = caja(a); return { e: a.estado || "existe", n: a.nombre || "", ...c, s: (c.x1 - c.x0) * (c.y1 - c.y0) }; }).sort((p, q) => p.s - q.s);
+  const zonaEn = (x, y) => zonas.find((z) => x > z.x0 && x < z.x1 && y > z.y0 && y < z.y1) || { e: "existe", n: "" };
+  const TALLER = /taller|bodega|repuesto|lavado|bah[ií]a|electric|mantenim/i;   // ahí los muebles genéricos son de taller
   const MATS = {};
   const mat = (clave, estado) => {
     const k = estado === "falta" ? "falta" : estado === "en_proceso" ? "proceso" : clave;
     if (!MATS[k]) MATS[k] = k === "falta" ? new THREE.MeshStandardMaterial({ color: 0x3f86e0, transparent: true, opacity: 0.32, depthWrite: false })
       : k === "proceso" ? new THREE.MeshStandardMaterial({ color: 0xc98a2c, transparent: true, opacity: 0.6 })
       : clave.startsWith("carro") ? new THREE.MeshStandardMaterial({ color: COLORES_CARRO[+clave.slice(5)] ?? 0xc8ccd0, roughness: 0.35, metalness: 0.55 })
-      : new THREE.MeshStandardMaterial({ color: { madera: 0xb08a5e, tablero: 0xe9e6df, oscuro: 0x2f3337, tela: 0x5d6873, loza: 0xf4f4f2, vidrio: 0x24313d, llanta: 0x161718, tronco: 0x7a5a3a, copa: 0x5f8f3e, metal: 0x9aa3ab }[clave] ?? 0xcccccc, roughness: clave === "loza" ? 0.25 : 0.75, metalness: clave === "metal" ? 0.5 : 0 });
+      : new THREE.MeshStandardMaterial({ color: { madera: 0xb08a5e, tablero: 0xe9e6df, oscuro: 0x2f3337, tela: 0x5d6873, loza: 0xf4f4f2, vidrio: 0x24313d, llanta: 0x161718, tronco: 0x7a5a3a, copa: 0x5f8f3e, maceta: 0xa65a3a, panel: 0x8f9aa6, metal: 0x9aa3ab }[clave] ?? 0xcccccc, roughness: clave === "loza" ? 0.25 : 0.75, metalness: clave === "metal" ? 0.5 : 0 });
     MATS[k].userData.sinColor = true;   // los muebles del plano no se pintan a mano
     return MATS[k];
   };
@@ -1965,13 +1966,29 @@ function mueblesDWG(areas) {
   const B = (w, h, d) => new THREE.BoxGeometry(Math.max(0.01, w) * S, Math.max(0.01, h) * S, Math.max(0.01, d) * S);
   let nCarro = 0;
   for (const [t, x, y, L, W, gdeg] of DWG.objetos) {
-    const e = estadoEn(x, y), p = aEscena(x, y), ang = -gdeg * Math.PI / 180;
+    const z = zonaEn(x, y), e = z.e, taller = TALLER.test(z.n), p = aEscena(x, y), ang = -gdeg * Math.PI / 180;
     const arriba = x > PLANTAS[0].x0 && x < PLANTAS[0].x1 && y > PLANTAS[0].y0 && y < PLANTAS[0].y1;
     const base = (arriba ? ARRIBA * EXAGERA : E.altura(x, y)) * M;
     const P = (m, w, h, d, lx, ly, lz) => pieza(mat(m, e), B(w, h, d), lx, ly, lz, ang, p.x, base, p.z);
-    if (t === "escritorio" || t === "mesa") {
+    if ((t === "escritorio" || t === "mesa") && taller) {   // banco de trabajo: lámina de acero, marco oscuro y repisa abajo
+      P("metal", L, 0.05, W, 0, 0.88, 0); P("oscuro", L * 0.96, 0.03, W * 0.9, 0, 0.2, 0);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("oscuro", 0.06, 0.86, 0.06, sx * (L / 2 - 0.06), 0.43, sz * (W / 2 - 0.06));
+    } else if (t === "estacion") {   // banco de escritorios (asesores): cubierta corrida, divisiones bajas y patas de panel
+      const largo = L >= W, Lx = largo ? L : W, Wz = largo ? W : L, rot = largo ? 0 : Math.PI / 2;
+      const Q = (m, w, h, d, lx, ly, lz) => pieza(mat(m, e), B(w, h, d), lx, ly, lz, ang + rot, p.x, base, p.z);
+      Q("madera", Lx, 0.04, Wz, 0, 0.74, 0); Q("panel", Lx * 0.98, 0.38, 0.03, 0, 0.95, 0);
+      const n = Math.max(1, Math.round(Lx / 1.6));
+      for (let k = 0; k <= n; k++) { const xx = -Lx / 2 + 0.03 + ((Lx - 0.06) * k) / n; Q("oscuro", 0.04, 0.72, Wz * 0.92, xx, 0.36, 0); if (k > 0 && k < n) Q("panel", 0.03, 0.3, Wz * 0.9, xx, 0.91, 0); }
+    } else if (t === "estante") {   // estante metálico
+      for (const h of [0.15, 0.6, 1.05, 1.5, 1.95]) P("metal", L, 0.03, W, 0, h, 0);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("oscuro", 0.04, 2.0, 0.04, sx * (L / 2 - 0.02), 1.0, sz * (W / 2 - 0.02));
+    } else if (t === "planta") {   // maceta con planta
+      P("maceta", 0.42, 0.45, 0.42, 0, 0.225, 0); P("copa", 0.75, 0.6, 0.75, 0, 0.8, 0); P("copa", 0.5, 0.45, 0.5, 0, 1.2, 0);
+    } else if (t === "silla" && taller) {   // banco alto de taller
+      P("metal", 0.36, 0.05, 0.36, 0, 0.66, 0); P("oscuro", 0.05, 0.64, 0.05, 0, 0.32, 0); P("oscuro", 0.4, 0.03, 0.05, 0, 0.02, 0); P("oscuro", 0.05, 0.03, 0.4, 0, 0.02, 0);
+    } else if (t === "escritorio" || t === "mesa") {
       const alto = t === "mesa" && Math.min(L, W) > 1.2 ? 0.76 : 0.75;
-      P("tablero", L, 0.04, W, 0, alto - 0.02, 0);
+      P(t === "escritorio" ? "madera" : "tablero", L, 0.04, W, 0, alto - 0.02, 0);
       if (t === "escritorio") { for (const s of [-1, 1]) P("oscuro", 0.04, alto - 0.04, W * 0.9, s * (L / 2 - 0.03), (alto - 0.04) / 2, 0); P("oscuro", L - 0.1, 0.35, 0.02, 0, alto - 0.25, -W / 2 + 0.06); }
       else for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("metal", 0.05, alto - 0.04, 0.05, sx * (L / 2 - 0.08), (alto - 0.04) / 2, sz * (W / 2 - 0.08));
     } else if (t === "silla") {
