@@ -1,10 +1,10 @@
 // Permite instalar Gestión SYM como app y abrirla aunque la señal esté mala.
 // Siempre intenta traer la versión nueva primero; si no hay internet, usa la guardada.
 // Los datos (Supabase) nunca se guardan aquí: siempre vienen en vivo.
-const CACHE = "gestion-sym-v241";
+const CACHE = "gestion-sym-v242";
 const ARCHIVOS = ["./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png",
   "js/app.js", "js/config.js", "js/datos.js", "js/plan.js", "js/util.js",
-  "js/planos/automall-ar01.js", "js/planos/cotas-ar.js", "js/planos/dwg-final.js", "js/planos/trabajos.js",
+  "js/planos/automall-ar01.js", "js/planos/materiales.js", "js/planos/cotas-ar.js", "js/planos/dwg-final.js", "js/planos/trabajos.js",
   "js/vistas/anticipos.js", "js/vistas/cielo.js", "js/vistas/cotas.js", "js/vistas/dashboard.js", "js/vistas/escena3d.js", "js/vistas/figuras.js",
   "js/vistas/fotos.js", "js/vistas/herramientas.js", "js/vistas/lugares.js", "js/vistas/mapa-svg.js", "js/vistas/mas.js", "js/vistas/obra.js",
   "js/vistas/perrito.js", "js/vistas/planos.js", "js/vistas/recesos.js"];

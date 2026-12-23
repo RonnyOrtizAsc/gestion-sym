@@ -15,6 +15,8 @@ import { FICHAS, nEscalones, esquinas, agarraderas, moverFigura, girar, correr, 
 import { ajustarCotas, cotasPlano, capaCotas, paredEn, textoPared, libre, textoLibre, fmCota, vistaPiso, piezasDePiso, pisoDe, elementoVisible, plantaEn, PLANTAS } from "./cotas.js";
 import { dibujarObra, capaPiezas, estadoPieza, PIEZAS, CAJAS, grupoDe, queEs, pegar, ANCHO, ALTO, MATERIALES, puntas, pared, largoPared, gruesoPared, enderezar, distPared, enLinea, sobrePared, ANCHO_HUECO, CHICAS, rampaDe, piezaEn, medidasPieza, medidasArea, medidasElemento } from "./mapa-svg.js";
 // el 3D se pide con la versión: así el celular no se queda con un 3D viejo guardado (súbelo junto con sw.js)
+import MATERIAL_PZ from "../planos/materiales.js";
+const NOM_MAT_PZ = { tablaroca: "Tablaroca", vidrio: "Vidrio fijo", ventana: "Ventana", taller: "Pared del taller", media: "Media pared", block: "Block" };
 const ESCENA = "./escena3d.js?v=199";
 
 const VISTAS = (cual) => [["2d", "2D"], ["3d", "3D"]].map(([k, t]) => `<button data-vista="${k}" aria-pressed="${k === cual}">${t}</button>`).join("");
@@ -289,7 +291,7 @@ function hojaPieza() {
   const g = ui.pz.grupo, estados = g.map((i) => estadoPieza(i, S.piezas));
   const actual = estados.every((e) => e === estados[0]) ? estados[0] : null, pared = esPared(g) && actual !== "quitado";
   return `<div class="hoja-h"><div class="grow"><b>${esc(ui.pz.nombre)}</b>
-      <small>${actual === "quitado" ? "Marcada como que no va" : pared ? "Arrastra los puntos verdes para alargarla o acortarla" : "Resaltado en verde en el plano"}</small></div>
+      <small>${PIEZAS[ui.pz.tocada]?.[0] === "muro" || MATERIAL_PZ[ui.pz.tocada] ? `${NOM_MAT_PZ[MATERIAL_PZ[ui.pz.tocada]] || "Block repellado"} · ` : ""}${actual === "quitado" ? "Marcada como que no va" : pared ? "Arrastra los puntos verdes para alargarla o acortarla" : "Resaltado en verde en el plano"}</small></div>
       <button class="x" data-cerrar aria-label="Cerrar">×</button></div>
     ${actual === "quitado" ? "" : botonesEstado(actual, "data-estado-pz")}
     <div class="acts" style="margin-top:8px;align-items:center">

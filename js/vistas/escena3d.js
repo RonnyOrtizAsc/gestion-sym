@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import DWG from "../planos/dwg-final.js";
+import MATERIAL from "../planos/materiales.js";
 import { sol as posSol, luna as posLuna, direccion, ambiente, NORTE_PLANO } from "./cielo.js";
 import { esquinas, centro as centroFig, altoDe, ALTO_MURO, altoMuroDe, ALTO_VIDRIO, esZona, nEscalones } from "./figuras.js";
 import { pisoDe, PLANTAS } from "./cotas.js";
@@ -474,10 +475,12 @@ function polilineas(d) {
 const MAT = {
   existe: new THREE.MeshStandardMaterial({ color: 0xd5cfc3, roughness: 0.9 }),
   en_proceso: new THREE.MeshStandardMaterial({ color: 0xc98a2c, roughness: 0.8 }),
+  existe_tr: new THREE.MeshStandardMaterial({ color: 0xeceae5, roughness: 0.7 }),   // tablaroca: lisa y blanca
   falta: new THREE.MeshStandardMaterial({ color: 0x5f88b3, transparent: true, opacity: 0.27, depthWrite: false }),
 };
 function ponerParedes(areas, piezas) {
-  const lista = { existe: [], en_proceso: [], falta: [] };
+  const lista = { existe: [], existe_tr: [], en_proceso: [], falta: [] }, vidMuros = [];
+  const esVidrio = (i) => MATERIAL[i] === "vidrio" || MATERIAL[i] === "ventana";   // capas del DWG final
   PIEZAS.forEach(([clase, , , d], i) => {
     if (clase !== "muro" && clase !== "columna") return;
     if (CHICAS.has(i)) return;   // cuadritos sueltos del plano (bases, postes): no son paredes
@@ -496,11 +499,13 @@ function ponerParedes(areas, piezas) {
       lista[est].push([cx, cy, Math.min(1.4, w) * M, Math.min(1.4, h) * M, 0, base, alto, i]); return;
     }
     const alto = (especial ? 2.72 : altoMuroEn(areas, cx, cy) || 1.1) * M * (est === "en_proceso" ? 0.5 : 1);   // adentro de las casitas: hasta el cielo (2.72 m, G-06)
+    const tr = MATERIAL[i] === "tablaroca", vid = esVidrio(i) && !especial;
     for (const pl of polilineas(d)) for (let k = 1; k < pl.length; k++) {
       const [x0, y0] = pl[k - 1], [x1, y1] = pl[k], L = Math.hypot(x1 - x0, y1 - y0);
       if (L < 1.5) continue;
       const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-      lista[est].push([mx, my, L * ESC + 0.35, tipo === "oficinas" ? 0.22 : 0.38, Math.atan2(y1 - y0, x1 - x0), enCafe(cx, cy) ? ARRIBA * EXAGERA * M : E.altura(mx, my) * M, enCafe(cx, cy) ? 2.6 * M : alto, i]);
+      if (vid) { vidMuros.push({ mx, my, L, ang: Math.atan2(y1 - y0, x1 - x0), est, i }); continue; }   // el DWG dice que aquí va vidrio fijo
+      lista[tr && est === "existe" ? "existe_tr" : est].push([mx, my, L * ESC + (tr ? 0.1 : 0.35), tr || tipo === "oficinas" ? 0.22 : 0.38, Math.atan2(y1 - y0, x1 - x0), enCafe(cx, cy) ? ARRIBA * EXAGERA * M : E.altura(mx, my) * M, enCafe(cx, cy) ? 2.6 * M : alto, i]);
     }
   });
   // el plano dibuja cada pared con dos rayas (sus dos caras): en 3D va UNA sola pared, no dos o tres pegadas
@@ -519,7 +524,7 @@ function ponerParedes(areas, piezas) {
   PIEZAS.forEach(([clase, , , d], i) => {
     if (clase !== "fino") return;
     const c = CAJAS[i], cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2;
-    if (tipoEn(areas, cx, cy) !== "oficinas") return;
+    if (tipoEn(areas, cx, cy) !== "oficinas" && !esVidrio(i)) return;
     const est = estadoPieza(i, piezas); if (!vidrios[est]) return;
     for (const pl of polilineas(d)) for (let k = 1; k < pl.length; k++) {
       const [x0, y0] = pl[k - 1], [x1, y1] = pl[k], L = Math.hypot(x1 - x0, y1 - y0);
@@ -528,6 +533,15 @@ function ponerParedes(areas, piezas) {
       finos.push({ hz, a: hz ? Math.min(x0, x1) : Math.min(y0, y1), b: hz ? Math.max(x0, x1) : Math.max(y0, y1), o: hz ? (y0 + y1) / 2 : (x0 + x1) / 2, i, est });
     }
   });
+  // muros que en el DWG son vidrio fijo / ventanal: un solo vidrio por par de rayas
+  const yaV = [];
+  for (const v of vidMuros) {
+    if (yaV.some((o) => Math.abs(Math.sin(o.ang - v.ang)) < 0.05 && Math.hypot(o.mx - v.mx, o.my - v.my) < 2.5 && Math.abs(o.L - v.L) < 3)) continue;
+    yaV.push(v);
+    const muro = altoMuroEn(areas, v.mx, v.my) || ALTO_MURO.oficinas, nuevo = v.est !== "existe" && muro > ALTO_VIDRIO;
+    vidrios[v.est].push([v.mx, v.my, v.L * ESC, 0.12, v.ang, E.altura(v.mx, v.my) * M, (nuevo ? ALTO_VIDRIO : muro) * M * (v.est === "en_proceso" ? 0.5 : 1), v.i]);
+    if (v.est === "falta" && nuevo) lista.falta.push([v.mx, v.my, v.L * ESC, 0.22, v.ang, E.altura(v.mx, v.my) * M + ALTO_VIDRIO * M, (muro - ALTO_VIDRIO) * M, v.i]);
+  }
   const usados = new Set();
   for (const f of finos) {
     if (usados.has(f)) continue;
@@ -1953,7 +1967,7 @@ function mueblesDWG(areas) {
     if (!MATS[k]) MATS[k] = k === "falta" ? new THREE.MeshStandardMaterial({ color: 0x3f86e0, transparent: true, opacity: 0.32, depthWrite: false })
       : k === "proceso" ? new THREE.MeshStandardMaterial({ color: 0xc98a2c, transparent: true, opacity: 0.6 })
       : clave.startsWith("carro") ? new THREE.MeshStandardMaterial({ color: COLORES_CARRO[+clave.slice(5)] ?? 0xc8ccd0, roughness: 0.35, metalness: 0.55 })
-      : new THREE.MeshStandardMaterial({ color: { madera: 0xb08a5e, tablero: 0xe9e6df, oscuro: 0x2f3337, tela: 0x5d6873, loza: 0xf4f4f2, vidrio: 0x24313d, llanta: 0x161718, tronco: 0x7a5a3a, copa: 0x5f8f3e, maceta: 0xa65a3a, panel: 0x8f9aa6, metal: 0x9aa3ab }[clave] ?? 0xcccccc, roughness: clave === "loza" ? 0.25 : 0.75, metalness: clave === "metal" ? 0.5 : 0 });
+      : new THREE.MeshStandardMaterial({ color: { madera: 0xb08a5e, tablero: 0xe9e6df, oscuro: 0x2f3337, tela: 0x5d6873, loza: 0xf4f4f2, vidrio: 0x24313d, llanta: 0x161718, tronco: 0x7a5a3a, copa: 0x5f8f3e, maceta: 0xa65a3a, panel: 0x8f9aa6, granito: 0x3b3f44, metal: 0x9aa3ab }[clave] ?? 0xcccccc, roughness: clave === "loza" ? 0.25 : 0.75, metalness: clave === "metal" ? 0.5 : 0 });
     MATS[k].userData.sinColor = true;   // los muebles del plano no se pintan a mano
     return MATS[k];
   };
@@ -1979,6 +1993,18 @@ function mueblesDWG(areas) {
       Q("madera", Lx, 0.04, Wz, 0, 0.74, 0); Q("panel", Lx * 0.98, 0.38, 0.03, 0, 0.95, 0);
       const n = Math.max(1, Math.round(Lx / 1.6));
       for (let k = 0; k <= n; k++) { const xx = -Lx / 2 + 0.03 + ((Lx - 0.06) * k) / n; Q("oscuro", 0.04, 0.72, Wz * 0.92, xx, 0.36, 0); if (k > 0 && k < n) Q("panel", 0.03, 0.3, Wz * 0.9, xx, 0.91, 0); }
+    } else if (t === "mesa_redonda") {   // mesa de reuniones redonda: cubierta y pedestal
+      const d = Math.max(L, W);
+      pieza(mat("madera", e), new THREE.CylinderGeometry(d / 2 * S, d / 2 * S, 0.04 * S, 28), 0, 0.74, 0, ang, p.x, base, p.z);
+      pieza(mat("oscuro", e), new THREE.CylinderGeometry(0.06 * S, 0.06 * S, 0.72 * S, 10), 0, 0.36, 0, ang, p.x, base, p.z);
+      pieza(mat("oscuro", e), new THREE.CylinderGeometry(0.3 * S, 0.3 * S, 0.03 * S, 18), 0, 0.015, 0, ang, p.x, base, p.z);
+    } else if (t === "mesita") {   // mesita de centro / esquinera
+      P("madera", L, 0.04, W, 0, 0.44, 0); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("oscuro", 0.04, 0.42, 0.04, sx * (L / 2 - 0.04), 0.21, sz * (W / 2 - 0.04));
+    } else if (t === "mueble_fijo") {   // mueble de cocineta / barra: gabinetes abajo y cubierta de granito
+      P("tablero", L, 0.84, W * 0.94, 0, 0.42, 0); P("granito", L, 0.04, W, 0, 0.88, 0);
+      P("tablero", L, 0.7, Math.min(W, 0.35), 0, 1.85, -(W - Math.min(W, 0.35)) / 2);   // gabinetes de arriba
+    } else if (t === "fregadero") {   // lavatrastos de acero metido en la cubierta
+      P("metal", L, 0.03, W, 0, 0.905, 0); P("oscuro", L * 0.8, 0.02, W * 0.7, 0, 0.92, 0); P("metal", 0.03, 0.3, 0.03, 0, 1.05, -W / 2 + 0.05);
     } else if (t === "estante") {   // estante metálico
       for (const h of [0.15, 0.6, 1.05, 1.5, 1.95]) P("metal", L, 0.03, W, 0, h, 0);
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) P("oscuro", 0.04, 2.0, 0.04, sx * (L / 2 - 0.02), 1.0, sz * (W / 2 - 0.02));
