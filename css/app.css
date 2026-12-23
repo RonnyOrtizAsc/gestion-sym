@@ -676,3 +676,4 @@ nav.tabs a[hidden]{display:none}
 .panel-edit .jbtn{min-height:48px}.panel-edit .jbtn b{font-size:17px}
 @media (max-width:430px){.barra-mapa{gap:4px}.barra-mapa .flot-grupo{gap:4px}.barra-mapa .flot-btn.icono{width:38px;height:40px;min-width:38px}
   .barra-mapa .flot-btn.on:not(.icono){padding:0 10px}.barra-mapa .flot-vista{min-width:0}.barra-mapa .flot-vista button{min-width:40px}}
+.cargando-vista{padding:40px 0;text-align:center;color:var(--muted)}

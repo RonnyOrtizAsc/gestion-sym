@@ -1,13 +1,20 @@
 // Gestión SYM: arranque, ingreso, navegación y tiempo real.
 import { sb, S, cargarPerfil, cargarTodo, enReceso, nuevoGrupo , estadoAvisos, activarAvisos, desactivarAvisos, renovarAvisos } from "./datos.js";
 import { esc, dur, pad, toast } from "./util.js";
-import * as obra from "./vistas/obra.js";
 import * as recesos from "./vistas/recesos.js";
 import * as herramientas from "./vistas/herramientas.js";
 import * as mas from "./vistas/mas.js";
 import * as anticipos from "./vistas/anticipos.js";
 
 const V = document.getElementById("view");
+// La Obra (el plano) es lo más pesado: se carga aparte, así Receso y Herramientas abren al instante
+let obraMod = null, obraCargando = null;
+const cargarObra = () => (obraCargando ||= import("./vistas/obra.js").then((m) => (obraMod = m)));
+const obra = { render(V, ctx) {
+  if (obraMod) return obraMod.render(V, ctx);
+  V.innerHTML = `<p class="cargando-vista">Abriendo el plano…</p>`;
+  cargarObra().then(() => { if (tabActual() === "obra") redibujar(); });
+} };
 const VISTAS = { obra, recesos, herramientas, anticipos, mas };
 const caminando = new Set();
 let canal = null, ocupado = false;
@@ -30,6 +37,7 @@ function redibujar() {
   V.style.minHeight = alto + "px";
   VISTAS[tab].render(V, ctx);
   reloj();
+  if (tab !== "obra" && !obraCargando && ok.includes("obra")) setTimeout(cargarObra, 1200);   // se adelanta el plano mientras ves otra pestaña
   if (window.scrollY !== y) window.scrollTo(0, y);
   requestAnimationFrame(() => (V.style.minHeight = ""));
 }
