@@ -694,7 +694,8 @@ function marcoFascia(g, a, b, alto, malla) {   // marco blanco de la fascia viej
   if (malla) panelE(g, [a, b, b.clone().add(up), a.clone().add(up)], new THREE.MeshStandardMaterial({ color: 0x9aa0a4, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
 }
 function techoExistente() {
-  const g = new THREE.Group(); g.userData.techo = true;
+  // el techo (lámina, cerchas, largueros) se esconde al editar; las columnas NO: sostienen la galera y deben verse siempre
+  const g = new THREE.Group(); g.userData.techo = true; const est = new THREE.Group(); est.userData.estructura = true;
   const y = (MEDIO * EXAGERA + ALTO_TECHO_EXISTENTE) * M, m2 = (u) => u * 0.056 * M;
   const lamina = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, metalness: 0.5, roughness: 0.45, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
   const luz = new THREE.MeshStandardMaterial({ color: 0xf3d36b, emissive: 0x4a3a08, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
@@ -733,17 +734,17 @@ function techoExistente() {
     barraE(g, PA(c.x0, c.y0, hO), PA(c.x0, c.y1, hO), 0.4 * M, rojo, 0.12);
     for (const cy of [739, 988, 1237]) {   // columnas del alero sobre la franja de abajo
       const base = E.altura(c.x0 + 4, cy) * M, v = aEscena(c.x0 + 4, cy), alto = hO - 0.2 - base;
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, alto, 0.55), amarillo); col.position.set(v.x, base + alto / 2, v.z); col.castShadow = true; g.add(col);
-      const pie = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6 * M, 0.6), azul); pie.position.set(v.x, base + 0.8 * M, v.z); g.add(pie);
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, alto, 0.55), amarillo); col.position.set(v.x, base + alto / 2, v.z); col.castShadow = true; est.add(col);
+      const pie = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6 * M, 0.6), azul); pie.position.set(v.x, base + 0.8 * M, v.z); est.add(pie);
     }
   }
   // columnas del techo grande
   for (const cx of [333, 713]) for (const cy of [739, 988, 1237]) {
     const base = E.altura(cx + (cx === 333 ? 4 : 0), cy) * M, alto = y - base, v = aEscena(cx, cy);
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.8, alto, 0.8), amarillo); col.position.set(v.x, base + alto / 2, v.z); col.castShadow = true; g.add(col);
-    const pie = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.6 * M, 0.85), cx === 333 && cy !== 1237 ? azul : rojo); pie.position.set(v.x, base + 0.8 * M, v.z); g.add(pie);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.8, alto, 0.8), amarillo); col.position.set(v.x, base + alto / 2, v.z); col.castShadow = true; est.add(col);
+    const pie = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.6 * M, 0.85), cx === 333 && cy !== 1237 ? azul : rojo); pie.position.set(v.x, base + 0.8 * M, v.z); est.add(pie);
   }
-  return g;
+  const todo = new THREE.Group(); todo.add(g, est); return todo;
 }
 
 // Portón azul del acceso al taller (G-02: hueco entre Mo4 y Mo3 = x 979 → 1083 en la línea del lindero sur, y 1448.8; fotos 23-nov):
@@ -997,7 +998,7 @@ const TECHOS_OESTE = [
   { c: { x0: 136, y0: 273, x1: 236, y1: 485 }, t: "agua", baja: "o", pend: 0.05, alto: 3.8 },   // marquesina junto al boulevard (foto 5)
 ];
 function techosOeste() {
-  const g = new THREE.Group(); g.userData.techo = true;
+  const g = new THREE.Group(); g.userData.techo = true; const est = new THREE.Group();   // postes: siempre a la vista
   const lam = new THREE.MeshStandardMaterial({ color: 0xc3c8cc, metalness: 0.45, roughness: 0.5, side: THREE.DoubleSide, transparent: true, opacity: 0.7, depthWrite: false });
   const blanco = matE(0xeeeeea), rojo = matE(0xb8352b), m2 = (u) => u * 0.056;
   for (const r of TECHOS_OESTE) {
@@ -1012,7 +1013,7 @@ function techosOeste() {
         else { const y = c.y0 + (c.y1 - c.y0) * t; celosia(g, P(c.x0, y, h(c.x0, y) - 0.05), P(c.x1, y, h(c.x1, y) - 0.05), 0.4 * M, blanco, 0.08); } }
       if (ns) for (let y = c.y0; y <= c.y1; y += 27) barraE(g, P(c.x0, y, h(0, y) - 0.1), P(c.x1, y, h(0, y) - 0.1), 0.12, rojo, 0.22);
       else for (let x = c.x0; x <= c.x1; x += 27) barraE(g, P(x, c.y0, h(x, 0) - 0.1), P(x, c.y1, h(x, 0) - 0.1), 0.12, rojo, 0.22);
-      if (r.alto) for (const [x, y] of [[c.x0, c.y0], [c.x0, c.y1], [c.x1, c.y0], [c.x1, c.y1]]) barraE(g, P(x, y, 0), P(x, y, h(x, y)), 0.15, blanco);
+      if (r.alto) for (const [x, y] of [[c.x0, c.y0], [c.x0, c.y1], [c.x1, c.y0], [c.x1, c.y1]]) barraE(est, P(x, y, 0), P(x, y, h(x, y)), 0.15, blanco);
     } else {
       const hc = ALERO + r.pend * m2(Math.max(r.cumbre - c.y0, c.y1 - r.cumbre));
       panelE(g, [P(c.x0, c.y0, ALERO), P(c.x1, c.y0, ALERO), P(c.x1, r.cumbre, hc), P(c.x0, r.cumbre, hc)], lam);
@@ -1021,7 +1022,7 @@ function techosOeste() {
       for (let y = c.y0; y <= c.y1; y += 27) { const hy = y < r.cumbre ? ALERO + (hc - ALERO) * (y - c.y0) / (r.cumbre - c.y0) : hc - (hc - ALERO) * (y - r.cumbre) / (c.y1 - r.cumbre); barraE(g, P(c.x0, y, hy - 0.1), P(c.x1, y, hy - 0.1), 0.12, rojo, 0.22); }
     }
   }
-  return g;
+  const todo = new THREE.Group(); todo.add(g, est); return todo;
 }
 
 // Techo a dos aguas: cumbrera a lo largo del lado más largo y las dos caras cayendo hacia afuera con "pendiente" en %.
